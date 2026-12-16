@@ -1,0 +1,317 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Identidade e gestão de contas da Sprint 1.
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique @db.VarChar(254)
+  name         String   @db.VarChar(160)
+  passwordHash String   @db.VarChar(255)
+  active       Boolean  @default(true)
+  mustChangePassword Boolean @default(false)
+  version      Int      @default(0)
+  role         Role     @default(COMMERCIAL)
+  sessions     Session[]
+  auditEvents  AuditEvent[]
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("users")
+}
+
+enum Role {
+  ADMIN
+  COMMERCIAL
+  FINANCE
+  FACTORY
+  LOGISTICS
+  FIELD
+  HR
+  ACCOUNTING
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @db.VarChar(64)
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model AuditEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String?  @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   @db.VarChar(80)
+  targetUserId String? @db.Uuid
+  details   Json?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@map("audit_events")
+}
+
+enum PersonType {
+  INDIVIDUAL
+  COMPANY
+}
+
+model Party {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(160)
+  tradeName String? @db.VarChar(160)
+  personType PersonType
+  document String? @unique @db.VarChar(14)
+  customer Boolean
+  supplier Boolean
+  active Boolean @default(true)
+  contactName String? @db.VarChar(160)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(15)
+  postalCode String? @db.VarChar(8)
+  street String? @db.VarChar(160)
+  number String? @db.VarChar(30)
+  complement String? @db.VarChar(100)
+  district String? @db.VarChar(100)
+  city String? @db.VarChar(100)
+  state String? @db.VarChar(2)
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events PartyEvent[]
+  opportunities Opportunity[]
+  quotations Quotation[]
+
+  @@index([active, createdAt])
+  @@map("parties")
+}
+
+enum OpportunityStage {
+  NEW
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  WON
+  LOST
+}
+
+enum CrmInterest {
+  EARTHWORK
+  PAVING
+  DRAINAGE
+  PAVERS
+  SLABS
+  OTHER
+}
+
+enum LeadSource {
+  WHATSAPP
+  INDICATION
+  SITE
+  INSTAGRAM
+  PHONE
+  OTHER
+}
+
+enum ActivityKind {
+  CALL
+  WHATSAPP
+  VISIT
+  EMAIL
+  TASK
+}
+
+enum ActivityStatus {
+  OPEN
+  DONE
+  CANCELED
+}
+
+model Opportunity {
+  id String @id @default(uuid()) @db.Uuid
+  title String @db.VarChar(160)
+  stage OpportunityStage @default(NEW)
+  interest CrmInterest
+  source LeadSource
+  partyId String? @db.Uuid
+  party Party? @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  customerName String? @db.VarChar(160)
+  ownerId String @db.Uuid
+  ownerName String @db.VarChar(160)
+  contactName String? @db.VarChar(160)
+  email String? @db.VarChar(254)
+  phone String? @db.VarChar(15)
+  estimatedAmount Decimal? @db.Decimal(14,2)
+  notes String? @db.VarChar(2000)
+  lostReason String? @db.VarChar(500)
+  closedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  activities CrmActivity[]
+  events CrmEvent[]
+  quotations Quotation[]
+
+  @@index([stage, updatedAt])
+  @@index([ownerId, stage])
+  @@index([partyId])
+  @@map("opportunities")
+}
+
+model CrmActivity {
+  id String @id @default(uuid()) @db.Uuid
+  opportunityId String @db.Uuid
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  title String @db.VarChar(160)
+  kind ActivityKind
+  dueDate DateTime @db.Date
+  ownerId String @db.Uuid
+  ownerName String @db.VarChar(160)
+  status ActivityStatus @default(OPEN)
+  notes String? @db.VarChar(2000)
+  completedAt DateTime? @db.Timestamptz(3)
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([opportunityId, dueDate])
+  @@index([status, dueDate])
+  @@map("crm_activities")
+}
+
+model CrmEvent {
+  id String @id @default(uuid()) @db.Uuid
+  opportunityId String @db.Uuid
+  opportunity Opportunity @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  actorId String @db.Uuid
+  actorName String @db.VarChar(160)
+  action String @db.VarChar(40)
+  fields String[]
+  fromStage OpportunityStage?
+  toStage OpportunityStage?
+  note String? @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([opportunityId, createdAt])
+  @@map("crm_events")
+}
+
+model PartyEvent {
+  id String @id @default(uuid()) @db.Uuid
+  partyId String @db.Uuid
+  party Party @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  actorId String @db.Uuid
+  actorName String @db.VarChar(160)
+  action String @db.VarChar(30)
+  fields String[]
+  version Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([partyId, createdAt])
+  @@map("party_events")
+}
+
+enum QuoteStatus {
+  DRAFT
+  REVIEW
+  APPROVED
+  SENT
+  ACCEPTED
+  REJECTED
+  CANCELED
+}
+
+model CommercialItem {
+  id String @id @default(uuid()) @db.Uuid
+  name String @db.VarChar(160)
+  kind String @db.VarChar(10)
+  unit String @db.VarChar(10)
+  price Decimal @db.Decimal(14,2)
+  cost Decimal @db.Decimal(14,2)
+  active Boolean @default(true)
+  version Int @default(0)
+  events CommercialItemEvent[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([active, name])
+  @@map("commercial_items")
+}
+
+model CommercialItemEvent {
+  id String @id @default(uuid()) @db.Uuid
+  itemId String @db.Uuid
+  item CommercialItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  actorId String @db.Uuid
+  actorName String @db.VarChar(160)
+  version Int
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([itemId, createdAt])
+  @@map("commercial_item_events")
+}
+
+model Quotation {
+  id String @id @default(uuid()) @db.Uuid
+  number Int @unique @default(autoincrement())
+  title String @db.VarChar(160)
+  partyId String @db.Uuid
+  party Party @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  customerName String @db.VarChar(160)
+  opportunityId String? @db.Uuid
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
+  status QuoteStatus @default(DRAFT)
+  currentRevision Int @default(1)
+  version Int @default(0)
+  revisions QuoteRevision[]
+  events QuoteEvent[]
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  @@index([status, updatedAt])
+  @@index([opportunityId])
+  @@map("quotations")
+}
+
+model QuoteRevision {
+  id String @id @default(uuid()) @db.Uuid
+  quotationId String @db.Uuid
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  revision Int
+  payload Json
+  total Decimal @db.Decimal(14,2)
+  totalCost Decimal @db.Decimal(14,2)
+  validUntil DateTime @db.Date
+  actorId String @db.Uuid
+  actorName String @db.VarChar(160)
+  approvedBy String? @db.Uuid
+  approvedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([quotationId, revision])
+  @@map("quote_revisions")
+}
+
+model QuoteEvent {
+  id String @id @default(uuid()) @db.Uuid
+  quotationId String @db.Uuid
+  quotation Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  actorId String @db.Uuid
+  actorName String @db.VarChar(160)
+  action String @db.VarChar(40)
+  revision Int
+  note String? @db.VarChar(500)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([quotationId, createdAt])
+  @@map("quote_events")
+}

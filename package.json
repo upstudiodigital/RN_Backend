@@ -1,0 +1,54 @@
+{
+  "name": "rn-admin-api",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "predev:local": "npm run prisma:generate",
+    "dev:local": "node --env-file=../RN_Frontend/.local/postgres/backend-local.env --import tsx --watch src/main.ts",
+    "build": "prisma generate && tsc -p tsconfig.json",
+    "start": "node dist/main.js",
+    "test": "tsx --test test/*.test.ts",
+    "prisma:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
+    "db:validate": "prisma validate",
+    "admin:bootstrap": "node dist/scripts/bootstrap-admin.js",
+    "test:postgres": "tsx --test integration/*.test.ts",
+    "predev": "npm run prisma:generate",
+    "db:seed": "tsx src/scripts/seed.ts --calculator",
+    "db:seed:local": "tsx src/scripts/seed.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/throttler": "6.8.0",
+    "@prisma/adapter-pg": "^7.0.0",
+    "@prisma/client": "^7.0.0",
+    "cookie-parser": "1.4.7",
+    "dotenv": "^17.0.0",
+    "helmet": "^8.0.0",
+    "pdfkit": "^0.21.0",
+    "pg": "^8.0.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "^11.0.0",
+    "@types/cookie-parser": "1.4.10",
+    "@types/express": "5.0.6",
+    "@types/node": "^22.0.0",
+    "@types/pdfkit": "^0.17.7",
+    "@types/pg": "^8.0.0",
+    "prisma": "^7.0.0",
+    "tsx": "^4.0.0",
+    "typescript": "~5.9.3"
+  },
+  "engines": {
+    "node": ">=22.22.0"
+  },
+  "overrides": {
+    "effect": "3.22.6"
+  }
+}
