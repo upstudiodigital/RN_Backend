@@ -6,6 +6,19 @@ import { AccountExceptionFilter } from './account-exception.filter';
 import { email, objectBody, pagination, password, role, text, uuid, version } from './account-validation';
 import type { SessionRequest } from './session-request';
 
+function employeeFlag(userType: unknown, legacyEmployee: unknown): boolean | undefined {
+  if (userType !== undefined) {
+    if (userType !== 'employee' && userType !== 'standard') throw new BadRequestException('Tipo de usuário inválido');
+    return userType === 'employee';
+  }
+  if (legacyEmployee !== undefined && typeof legacyEmployee !== 'boolean') throw new BadRequestException('Tipo de usuário inválido');
+  return legacyEmployee;
+}
+
+function withUserType<T extends { employee?: boolean }>(account: T) {
+  return { ...account, userType: account.employee ? 'employee' : 'standard' };
+}
+
 @Controller('identity/users')
 @RequirePermissions('users:manage')
 @UseFilters(AccountExceptionFilter)
@@ -13,16 +26,18 @@ export class AccountsController {
   constructor(@Inject(ManageAccounts) private readonly accounts: ManageAccounts) {}
   
   @Get()
-  list(@Query() query: Record<string, unknown>) {
+  async list(@Query() query: Record<string, unknown>) {
     const pages = pagination(query);
     if (query.active !== undefined && !['true', 'false'].includes(query.active as string)) throw new BadRequestException('Filtro de status inválido');
-    return this.accounts.list({ ...pages, search: query.search === undefined || query.search === '' ? '' : text(query.search, 160), ...(query.active === undefined ? {} : { active: query.active === 'true' }), ...(query.role === undefined ? {} : { role: role(query.role) }) });
+    const result = await this.accounts.list({ ...pages, search: query.search === undefined || query.search === '' ? '' : text(query.search, 160), ...(query.active === undefined ? {} : { active: query.active === 'true' }), ...(query.role === undefined ? {} : { role: role(query.role) }) });
+    return { ...result, items: result.items.map(withUserType) };
   }
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  create(@Body() body: unknown, @Req() request: SessionRequest) {
-    const input = objectBody(body, ['name', 'email', 'role', 'password']);
-    return this.accounts.create(request.identity!.user.id, { name: text(input.name, 160), email: email(input.email), role: role(input.role) }, password(input.password));
+  async create(@Body() body: unknown, @Req() request: SessionRequest) {
+    const input = objectBody(body, ['name', 'email', 'role', 'password', 'employee', 'userType']);
+    const selectedRole = role(input.role);
+    return withUserType(await this.accounts.create(request.identity!.user.id, { name: text(input.name, 160), email: email(input.email), role: selectedRole, employee: employeeFlag(input.userType, input.employee) }, password(input.password)));
   }
 
   @Post('register') 
@@ -30,13 +45,16 @@ export class AccountsController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   createUser(@Body() body: unknown, @Req() request: SessionRequest) {
     const input = objectBody(body, ['name', 'email', 'role', 'password']);
-    return this.accounts.register({ name: text(input.name, 160), email: email(input.email), role: role(input.role) }, password(input.password));
+    const selectedRole = role(input.role);
+    if (selectedRole === 'EMPLOYEE') throw new BadRequestException('O perfil Funcionário deve ser cadastrado pela administração.');
+    return this.accounts.register({ name: text(input.name, 160), email: email(input.email), role: selectedRole }, password(input.password));
   }
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: unknown, @Req() request: SessionRequest) {
-    const input = objectBody(body, ['name', 'email', 'role', 'active', 'version']);
+  async update(@Param('id') id: string, @Body() body: unknown, @Req() request: SessionRequest) {
+    const input = objectBody(body, ['name', 'email', 'role', 'active', 'version', 'employee', 'userType']);
     if (typeof input.active !== 'boolean') throw new BadRequestException('Status inválido');
-    return this.accounts.update(request.identity!.user.id, uuid(id), { name: text(input.name, 160), email: email(input.email), role: role(input.role), active: input.active, version: version(input.version) });
+    const selectedRole = role(input.role);
+    return withUserType(await this.accounts.update(request.identity!.user.id, uuid(id), { name: text(input.name, 160), email: email(input.email), role: selectedRole, active: input.active, employee: employeeFlag(input.userType, input.employee), version: version(input.version) }));
   }
   @Post(':id/reset-password')
   @HttpCode(204)

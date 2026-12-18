@@ -22,7 +22,7 @@ export class ManageAccounts {
   async create(actorId: string, input: AccountInput, password: string) {
     return this.accounts.create(
       actorId,
-      input,
+      { ...input, employee: input.role === "EMPLOYEE" ? true : input.employee },
       await this.passwords.hash(password),
     );
   }
@@ -39,7 +39,7 @@ export class ManageAccounts {
 
   
   update(actorId: string, id: string, input: AccountUpdate) {
-    return this.accounts.update(actorId, id, input);
+    return this.accounts.update(actorId, id, { ...input, employee: input.role === "EMPLOYEE" ? true : input.employee });
   }
   async resetPassword(
     actorId: string,

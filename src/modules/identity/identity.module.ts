@@ -1,3 +1,5 @@
+import { PasswordRecovery } from './infrastructure/password-recovery';
+import { PasswordRecoveryController } from './presentation/password-recovery.controller';
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -19,8 +21,9 @@ import { PrismaSalesDirectory } from './infrastructure/sales-directory';
 
 @Module({
   imports: [DatabaseModule, ThrottlerModule.forRoot([{ ttl: 60_000, limit: 120 }])],
-  controllers: [AuthController, RolesController, AccountsController, AuditController, PasswordController],
+  controllers: [AuthController, RolesController, AccountsController, AuditController, PasswordController, PasswordRecoveryController],
   providers: [
+    PasswordRecovery,
     { provide: SALES_DIRECTORY, useClass: PrismaSalesDirectory },
     { provide: IDENTITY_REPOSITORY, useClass: PrismaIdentityRepository },
     { provide: PASSWORD_HASHER, useClass: ScryptPasswords },

@@ -19,6 +19,11 @@ export class ManageQuotations {
     if (input.opportunityId && (!opportunity || opportunity.partyId!==input.partyId)) throw new QuoteError('INVALID','A oportunidade precisa estar vinculada ao mesmo cliente');
     const catalog=await this.repo.catalogFind([...new Set(input.items.map((item)=>item.catalogId))]);
     for (const line of input.items) { const item=catalog.find((c)=>c.id===line.catalogId); if(!item?.active || item.unit!==line.unit) throw new QuoteError('INVALID','Item inativo ou unidade diferente do catálogo. Revise os itens.'); }
+    const hasService = catalog.some((item) => item.kind === 'SERVICE');
+    const planning = input.planning;
+    if ((planning?.deliveryDate || planning?.startDate) && hasService !== (planning.scheduleType === 'service')) {
+      throw new QuoteError('INVALID', hasService ? 'Informe o período de execução para orçamentos com serviço.' : 'Informe uma data ou um intervalo de entrega para orçamentos de materiais.');
+    }
     const snapshot={id:customer.id,name:customer.name,document:customer.document??null,email:customer.email??null,phone:customer.phone??null,street:customer.street??null,number:customer.number??null,city:customer.city??null,state:customer.state??null};
     return this.repo.save(id,version,{...input,customer:snapshot,opportunityTitle:opportunity?.title ?? null},actor);
   }

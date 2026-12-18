@@ -9,6 +9,12 @@ export function proposalPdf(quote:Quotation, revision:Revision):Promise<Buffer> 
     const heading=()=>{doc.fillColor('#ca2439').font('Helvetica-Bold').fontSize(20).text('RN CONCRETAGEM');doc.fillColor('#20252c').fontSize(12).text(`PROPOSTA COMERCIAL  |  Nº ${String(quote.number).padStart(5,'0')}  |  Rev. ${revision.revision}`);doc.moveDown();};
     heading();if(revision.revision!==quote.currentRevision)doc.font('Helvetica-Bold').fontSize(10).fillColor('#a51f30').text('REVISÃO HISTÓRICA - confira a proposta atual com a RN.').moveDown();doc.fillColor('#20252c').font('Helvetica-Bold').fontSize(14).text(data.title,{width});doc.moveDown(0.6);doc.fontSize(10).text(`Cliente: ${data.customer.name}`,{width});doc.font('Helvetica');
     for(const line of [data.customer.document?`CPF/CNPJ: ${data.customer.document}`:'',[data.customer.street,data.customer.number,data.customer.city,data.customer.state].filter(Boolean).join(' - '),[data.customer.email,data.customer.phone].filter(Boolean).join(' | '),`Validade: ${data.validUntil.split('-').reverse().join('/')}`]) if(line) doc.text(line,{width});
+    const dateLabel = (value: string) => value.split('-').reverse().join('/');
+    if (data.planning?.deliveryDate) doc.text(`Entrega prevista: ${dateLabel(data.planning.deliveryDate)}`, { width });
+    if (data.planning?.startDate && data.planning.endDate) {
+      const label = data.planning.scheduleType === 'product' ? 'Intervalo de entrega' : 'Execução prevista';
+      doc.text(`${label}: ${dateLabel(data.planning.startDate)} a ${dateLabel(data.planning.endDate)}`, { width });
+    }
     doc.moveDown();
     const tableHeader=()=>{const y=doc.y;doc.rect(48,y,width,22).fill('#eef0f3');doc.fillColor('#20252c').font('Helvetica-Bold').fontSize(9);doc.text('Descrição / unidade',55,y+7,{width:250});doc.text('Qtd.',312,y+7,{width:55,align:'right'});doc.text('Unitário',375,y+7,{width:76,align:'right'});doc.text('Total',457,y+7,{width:83,align:'right'});doc.y=y+30;};
     tableHeader();

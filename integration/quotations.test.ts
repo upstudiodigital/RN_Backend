@@ -13,10 +13,10 @@ import type { CatalogItem, Quotation } from '../src/modules/quotations/applicati
 import { proposalPdf } from '../src/modules/quotations/infrastructure/proposal-pdf';
 test('orçamentos PostgreSQL: catálogo, revisão imutável, aprovação, PDF privado e aceite',async()=>{
   const url=new URL(process.env.DATABASE_URL!);assert.ok(['localhost','127.0.0.1'].includes(url.hostname));assert.ok(['/rn_admin_local','/rn_admin_test'].includes(url.pathname));
-  const prisma=new PrismaService();const db=prisma.getClient();const run=randomUUID();const actors=[randomUUID(),randomUUID(),randomUUID()];const partyId=randomUUID();const opportunityId=randomUUID();const quoteIds:string[]=[];const itemIds:string[]=[];const password=randomBytes(24).toString('hex');const origin={origin:'http://127.0.0.1:5173','content-type':'application/json'};
+  const prisma=new PrismaService();const db=prisma.getClient();const run=randomUUID();const actors=[randomUUID(),randomUUID(),randomUUID()];const partyId=randomUUID();const opportunityId=randomUUID();const quoteIds:string[]=[];const teamIds:string[]=[];const itemIds:string[]=[];const password=randomBytes(24).toString('hex');const origin={origin:'http://127.0.0.1:5173','content-type':'application/json'};
   const module=await Test.createTestingModule({imports:[AppModule]}).compile();const app=module.createNestApplication();app.use(cookieParser());app.setGlobalPrefix('api/v1');
   try{
-    const hash=await new ScryptPasswords().hash(password);for(const [i,role]of(['ADMIN','COMMERCIAL','FINANCE']as const).entries())await db.user.create({data:{id:actors[i],email:`quotes-${i}-${run}@example.test`,name:`Orçamento sintético ${i}`,role,passwordHash:hash}});
+    const hash=await new ScryptPasswords().hash(password);for(const [i,role]of(['ADMIN','COMMERCIAL','FINANCE']as const).entries())await db.user.create({data:{id:actors[i],email:`quotes-${i}-${run}@example.test`,name:`Orçamento sintético ${i}`,role,employee:i===1,passwordHash:hash}});
     await db.party.create({data:{id:partyId,name:'Cliente sintético de proposta',personType:'COMPANY',customer:true,supplier:false}});
     await db.opportunity.create({data:{id:opportunityId,title:'Oportunidade sintética',interest:'PAVERS',source:'SITE',partyId,customerName:'Cliente sintético de proposta',ownerId:actors[1],ownerName:'Comercial sintético'}});
     await app.listen(0,'127.0.0.1');const base=`${await app.getUrl()}/api/v1`;
@@ -24,13 +24,36 @@ test('orçamentos PostgreSQL: catálogo, revisão imutável, aprovação, PDF pr
     const admin=await login(0);const commercial=await login(1);const finance=await login(2);
     async function request(path:string,method='GET',body?:unknown,headers=commercial){return fetch(`${base}/quotations${path}`,{method,headers,...(body?{body:JSON.stringify(body)}:{})});}
     assert.equal((await fetch(`${base}/quotations`)).status,401);assert.equal((await request('','GET',undefined,finance)).status,403);
+    const accountUpdate = await fetch(`${base}/identity/users/${actors[1]}`, {
+      method: 'PATCH', headers: admin,
+      body: JSON.stringify({ name: 'Funcionário de teste', email: `quotes-1-${run}@example.test`, role: 'COMMERCIAL', active: true, version: 0, userType: 'employee' }),
+    });
+    assert.equal(accountUpdate.status, 200);
+    assert.equal((await accountUpdate.json() as { userType: string }).userType, 'employee');
+    const teamInput = { name: `Equipe sintética ${run}`, active: true, memberIds: [actors[1]] };
+    const createTeam = (headers: typeof admin, body: unknown) => fetch(`${base}/identity/teams`, { method: 'POST', headers, body: JSON.stringify(body) });
+    assert.equal((await createTeam(commercial, teamInput)).status, 403);
+    assert.equal((await createTeam(admin, { ...teamInput, memberIds: [actors[2]] })).status, 400);
+    const teamResponse = await createTeam(admin, teamInput);
+    assert.equal(teamResponse.status, 201);
+    const team = await teamResponse.json() as { id: string; name: string };
+    teamIds.push(team.id);
+    const updateTeam = await fetch(`${base}/identity/teams/${team.id}`, { method: 'PUT', headers: admin, body: JSON.stringify(teamInput) });
+    assert.equal(updateTeam.status, 200);
+    const directory = await (await fetch(`${base}/planning/assignment-options`, { headers: commercial })).json() as { people: { id: string }[]; teams: { id: string }[] };
+    assert.ok(directory.people.some(({ id }) => id === actors[1]));
+    assert.ok(directory.teams.some(({ id }) => id === team.id));
+    assert.equal((await fetch(`${base}/planning/assignment-options`, { headers: finance })).status, 403);
     const catalogBody={name:'Paver sintético',kind:'PRODUCT',unit:'M2',price:'0.12',cost:'0.04',active:true};
     assert.equal((await request('/catalog','POST',catalogBody,{...origin,cookie:commercial.cookie} as typeof commercial)).status,403);
     const catalogResponse=await request('/catalog','POST',catalogBody);assert.equal(catalogResponse.status,201);let item=await catalogResponse.json()as CatalogItem;itemIds.push(item.id);
-    const input={title:`Proposta ${run}`,partyId,opportunityId,validUntil:'2099-12-31',terms:'Pagamento: 50% na confirmação e 50% na entrega. Prazo e frete a combinar. Proposta de teste sem validade comercial.',internalNotes:'SEGREDO_INTERNO_CUSTO_9281',discount:'0.01',freight:'0.10',freightCost:'0.02',items:[{catalogId:item.id,description:'Paver sintético para teste de arredondamento',unit:'M2',quantity:'0.125',unitPrice:'0.12',unitCost:'0.04'}]};
+    const input={planning:{deliveryDate:'2099-08-01',startDate:null,endDate:null,assignmentType:'TEAM',assigneeIds:[team.id]},title:`Proposta ${run}`,partyId,opportunityId,validUntil:'2099-12-31',terms:'Pagamento: 50% na confirmação e 50% na entrega. Prazo e frete a combinar. Proposta de teste sem validade comercial.',internalNotes:'SEGREDO_INTERNO_CUSTO_9281',discount:'0.01',freight:'0.10',freightCost:'0.02',items:[{catalogId:item.id,description:'Paver sintético para teste de arredondamento',unit:'M2',quantity:'0.125',unitPrice:'0.12',unitCost:'0.04'}]};
     assert.equal((await request('','POST',{...input,partyId:randomUUID()})).status,400);
     assert.equal((await request('','POST',{...input,opportunityId:randomUUID()})).status,400);
+    assert.equal((await request('', 'POST', { ...input, planning: { ...input.planning, assignmentType: 'PEOPLE', assigneeIds: [actors[2]] } })).status, 400);
     const response=await request('','POST',input);assert.equal(response.status,201);let quote=await response.json()as Quotation;quoteIds.push(quote.id);assert.equal(quote.revisions[0].payload.total,'0.11');assert.equal(quote.revisions[0].payload.margin,'72.73');
+    assert.equal(quote.revisions[0].payload.planning?.deliveryDate, '2099-08-01');
+    assert.deepEqual(quote.revisions[0].payload.assignedNames, [{ id: team.id, name: team.name }]);
     const route=`/${quote.id}`;
     assert.equal((await request(`${route}/revisions/1/pdf`)).status,400);
     async function change(status:string,note='',headers=commercial,expected=200){const r=await request(status==='APPROVED'?`${route}/approve`:`${route}/status`,status==='APPROVED'?'POST':'PATCH',status==='APPROVED'?{version:quote.version,note}:{version:quote.version,status,note},headers);assert.equal(r.status,expected);if(expected===200||expected===201)quote=await r.json()as Quotation;}
@@ -39,12 +62,12 @@ test('orçamentos PostgreSQL: catálogo, revisão imutável, aprovação, PDF pr
     assert.equal((await request(`${route}/revisions/1/pdf`,'GET',undefined,finance)).status,403);
     await mkdir('../tmp/pdfs',{recursive:true});await writeFile('../tmp/pdfs/rn-proposta-validacao.pdf',pdf);
     const changedCatalog=await request(`/catalog/${item.id}`,'PUT',{...catalogBody,price:'99.00',version:item.version});assert.equal(changedCatalog.status,200);item=await changedCatalog.json()as CatalogItem;
-    const revisionBody={...input,title:'Proposta revisada',items:[{...input.items[0],quantity:'2.500',unitPrice:'12.30',unitCost:'8.00'}]};
-    const simultaneous=await Promise.all(['A','B'].map((title)=>request(route,'PUT',{...revisionBody,title,version:quote.version})));assert.deepEqual(simultaneous.map((r)=>r.status).sort(),[200,409]);quote=await(await request(route)).json()as Quotation;assert.equal(quote.currentRevision,2);assert.equal(quote.status,'DRAFT');assert.equal(quote.revisions[1].payload.items[0].unitPrice,'0.12');assert.equal(quote.revisions[0].payload.items[0].unitPrice,'12.30');assert.equal((await request(`${route}/revisions/2/pdf`)).status,400);assert.equal((await request(`${route}/revisions/1/pdf`)).status,200);
+    const revisionBody={...input,planning:{...input.planning,scheduleType:'product',deliveryDate:null,startDate:'2099-08-01',endDate:'2099-08-03'},title:'Proposta revisada',items:[{...input.items[0],quantity:'2.500',unitPrice:'12.30',unitCost:'8.00'}]};
+    const simultaneous=await Promise.all(['A','B'].map((title)=>request(route,'PUT',{...revisionBody,title,version:quote.version})));assert.deepEqual(simultaneous.map((r)=>r.status).sort(),[200,409]);quote=await(await request(route)).json()as Quotation;assert.equal(quote.currentRevision,2);assert.equal(quote.revisions[0].payload.planning?.scheduleType,'product');assert.equal(quote.revisions[0].payload.planning?.endDate,'2099-08-03');assert.equal(quote.status,'DRAFT');assert.equal(quote.revisions[1].payload.items[0].unitPrice,'0.12');assert.equal(quote.revisions[0].payload.items[0].unitPrice,'12.30');assert.equal((await request(`${route}/revisions/2/pdf`)).status,400);assert.equal((await request(`${route}/revisions/1/pdf`)).status,200);
     await change('REVIEW');await change('APPROVED','',admin,201);await change('SENT','',commercial,400);await change('SENT','Proposta enviada por e-mail em ambiente de teste');await change('ACCEPTED','',commercial,400);await change('ACCEPTED','Cliente sintético confirmou por e-mail; referência TESTE-001');assert.equal((await request(route,'PUT',{...revisionBody,version:quote.version})).status,400);
     const history=await(await request(`${route}/history`)).json()as{total:number;items:{action:string}[]};assert.equal(history.total,8);assert.ok(history.items.some((h)=>h.action==='status.ACCEPTED'));
     const linked=await(await request(`?opportunityId=${opportunityId}`)).json()as{total:number};assert.equal(linked.total,1);
     const catalogEventCount=await db.commercialItemEvent.count({where:{itemId:item.id}});assert.equal(catalogEventCount,2);
     const long=structuredClone(quote);const rev=long.revisions[0];rev.payload.items=Array.from({length:60},(_,i)=>({...rev.payload.items[0],description:`${i+1}. Serviço de pavimentação com preparação da base, assentamento e acabamento. `.repeat(3).slice(0,300)}));rev.payload.terms=('Condição comercial detalhada: conferir medidas e disponibilidade com a RN.\n').repeat(40);await writeFile('../tmp/pdfs/rn-proposta-multipagina.pdf',await proposalPdf(long,rev));
-  }finally{await app.close();await db.quotation.deleteMany({where:{id:{in:quoteIds}}});await db.commercialItem.deleteMany({where:{id:{in:itemIds}}});await db.opportunity.deleteMany({where:{id:opportunityId}});await db.party.deleteMany({where:{id:partyId}});await db.auditEvent.deleteMany({where:{userId:{in:actors}}});await db.session.deleteMany({where:{userId:{in:actors}}});await db.user.deleteMany({where:{id:{in:actors}}});await prisma.onModuleDestroy();}
+  }finally{await app.close();await db.quotation.deleteMany({where:{id:{in:quoteIds}}});await db.team.deleteMany({where:{id:{in:teamIds}}});await db.commercialItem.deleteMany({where:{id:{in:itemIds}}});await db.opportunity.deleteMany({where:{id:opportunityId}});await db.party.deleteMany({where:{id:partyId}});await db.auditEvent.deleteMany({where:{userId:{in:actors}}});await db.session.deleteMany({where:{userId:{in:actors}}});await db.user.deleteMany({where:{id:{in:actors}}});await prisma.onModuleDestroy();}
 });

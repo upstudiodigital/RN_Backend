@@ -19,6 +19,17 @@ export class PrismaQuotationRepository implements QuotationRepository {
   async list(query:QuoteSearch) { const db=this.prisma.getClient(); const where:Prisma.QuotationWhereInput={...(query.status?{status:query.status}:{}),...(query.opportunityId?{opportunityId:query.opportunityId}:{}),...(query.search?{OR:[{title:{contains:query.search,mode:'insensitive'}},{customerName:{contains:query.search,mode:'insensitive'}}]}:{})}; const [items,total]=await db.$transaction([db.quotation.findMany({where,orderBy:[{updatedAt:'desc'},{id:'desc'}],take:10,skip:(query.page-1)*10}),db.quotation.count({where})]); return {items,total}; }
   async find(id:string) { const row=await this.prisma.getClient().quotation.findUnique({where:{id},include:{revisions:{orderBy:{revision:'desc'}}}}); return row?quotation(row):null; }
   async save(id:string|null,version:number,snapshot:Snapshot,actor:Actor) { return this.prisma.getClient().$transaction(async(db)=>{
+    const planning = snapshot.planning;
+    if (planning?.assigneeIds.length) {
+      await db.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`;
+      const ids = { in: planning.assigneeIds };
+      const select = { id: true, name: true } as const;
+      const assignedNames = planning.assignmentType === 'TEAM'
+        ? await db.team.findMany({ where: { id: ids, active: true, members: { some: { user: { active: true, employee: true } } } }, select })
+        : await db.user.findMany({ where: { id: ids, active: true, employee: true }, select });
+      if (assignedNames.length !== planning.assigneeIds.length) throw new QuoteError('INVALID', 'Selecione apenas equipes disponíveis ou funcionários ativos.');
+      snapshot = { ...snapshot, assignedNames };
+    }
     const data={title:snapshot.title,partyId:snapshot.partyId,customerName:snapshot.customer.name!,opportunityId:snapshot.opportunityId};
     let row:Row;
     if(id) { const current=await db.quotation.findUnique({where:{id}}); if(!current) throw new QuoteError('NOT_FOUND','Orçamento não encontrado'); if(current.version!==version) throw stale(); if(['ACCEPTED','CANCELED'].includes(current.status)) throw new QuoteError('INVALID','Orçamento encerrado'); const changed=await db.quotation.updateMany({where:{id,version},data:{...data,status:'DRAFT',version:{increment:1},currentRevision:{increment:1}}}); if(!changed.count) throw stale(); row=await db.quotation.findUniqueOrThrow({where:{id}}); }
