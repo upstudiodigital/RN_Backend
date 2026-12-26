@@ -271,8 +271,8 @@ model Quotation {
   id String @id @default(uuid()) @db.Uuid
   number Int @unique @default(autoincrement())
   title String @db.VarChar(160)
-  partyId String @db.Uuid
-  party Party @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  partyId String? @db.Uuid
+  party Party? @relation(fields: [partyId], references: [id], onDelete: Restrict)
   customerName String @db.VarChar(160)
   opportunityId String? @db.Uuid
   opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: Restrict)
@@ -350,4 +350,35 @@ model PasswordRecovery {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("password_recovery")
+}
+
+model InventoryAsset {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  identifier String?
+  kind String
+  fuelType String
+  hoursPerLiter Decimal? @db.Decimal(15, 3)
+  metersPerLiter Decimal? @db.Decimal(15, 3)
+  hourlyRate Decimal? @db.Decimal(15, 2)
+  available Boolean @default(true)
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  events InventoryAssetEvent[]
+  @@index([kind, available, name])
+  @@map("inventory_assets")
+}
+
+model InventoryAssetEvent {
+  id String @id @default(uuid()) @db.Uuid
+  assetId String @db.Uuid
+  asset InventoryAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  actorName String
+  version Int
+  snapshot Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([assetId, createdAt])
+  @@map("inventory_asset_events")
 }

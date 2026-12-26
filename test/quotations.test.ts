@@ -18,3 +18,14 @@ test('planejamento conserva responsáveis únicos e valida o período e a entreg
   assert.throws(() => calculate({ ...base(), planning: { ...planning, deliveryDate: '2099-08-02' } }));
   assert.throws(() => calculate({ ...base(), planning: { ...planning, assigneeIds: ['invalid'] } }));
 });
+
+test('orçamento aceita cliente e condições opcionais e ainda rejeita identificador malformado', () => {
+  for (const partyId of [null, '', undefined]) {
+    const result = calculate({ ...base(), partyId, terms: '' });
+    assert.equal(result.partyId, null);
+    assert.equal(result.terms, '');
+  }
+  assert.throws(() => calculate({ ...base(), partyId: 'cliente-invalido' }));
+});
+
+test('medidas de orçamento são preservadas e precisam corresponder à quantidade',()=>{const b=base();const line={...b.items[0],quantity:'150',dimensions:{length:'10',width:'15'}};assert.equal(calculate({...b,items:[line]}).items[0].dimensions?.width,'15.000');assert.throws(()=>calculate({...b,items:[{...line,quantity:'149'}]}));});

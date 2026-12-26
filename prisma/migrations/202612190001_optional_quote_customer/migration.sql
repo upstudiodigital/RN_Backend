@@ -1,0 +1,1 @@
+ALTER TABLE "quotations" ALTER COLUMN "partyId" DROP NOT NULL;

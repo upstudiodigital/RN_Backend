@@ -55,7 +55,7 @@ test('orçamentos PostgreSQL: catálogo, revisão imutável, aprovação, PDF pr
     assert.equal(quote.revisions[0].payload.planning?.deliveryDate, '2099-08-01');
     assert.deepEqual(quote.revisions[0].payload.assignedNames, [{ id: team.id, name: team.name }]);
     const route=`/${quote.id}`;
-    assert.equal((await request(`${route}/revisions/1/pdf`)).status,400);
+    assert.equal((await request(`${route}/revisions/1/pdf`)).status,200);
     async function change(status:string,note='',headers=commercial,expected=200){const r=await request(status==='APPROVED'?`${route}/approve`:`${route}/status`,status==='APPROVED'?'POST':'PATCH',status==='APPROVED'?{version:quote.version,note}:{version:quote.version,status,note},headers);assert.equal(r.status,expected);if(expected===200||expected===201)quote=await r.json()as Quotation;}
     await change('SENT','Teste',commercial,400);await change('REVIEW');await change('APPROVED','',commercial,403);await change('APPROVED','Conferido',admin,201);
     const pdfResponse=await request(`${route}/revisions/1/pdf`);assert.equal(pdfResponse.status,200);assert.equal(pdfResponse.headers.get('content-type'),'application/pdf');assert.equal(pdfResponse.headers.get('cache-control'),'no-store');const pdf=Buffer.from(await pdfResponse.arrayBuffer());assert.equal(pdf.subarray(0,5).toString(),'%PDF-');
@@ -63,9 +63,29 @@ test('orçamentos PostgreSQL: catálogo, revisão imutável, aprovação, PDF pr
     await mkdir('../tmp/pdfs',{recursive:true});await writeFile('../tmp/pdfs/rn-proposta-validacao.pdf',pdf);
     const changedCatalog=await request(`/catalog/${item.id}`,'PUT',{...catalogBody,price:'99.00',version:item.version});assert.equal(changedCatalog.status,200);item=await changedCatalog.json()as CatalogItem;
     const revisionBody={...input,planning:{...input.planning,scheduleType:'product',deliveryDate:null,startDate:'2099-08-01',endDate:'2099-08-03'},title:'Proposta revisada',items:[{...input.items[0],quantity:'2.500',unitPrice:'12.30',unitCost:'8.00'}]};
-    const simultaneous=await Promise.all(['A','B'].map((title)=>request(route,'PUT',{...revisionBody,title,version:quote.version})));assert.deepEqual(simultaneous.map((r)=>r.status).sort(),[200,409]);quote=await(await request(route)).json()as Quotation;assert.equal(quote.currentRevision,2);assert.equal(quote.revisions[0].payload.planning?.scheduleType,'product');assert.equal(quote.revisions[0].payload.planning?.endDate,'2099-08-03');assert.equal(quote.status,'DRAFT');assert.equal(quote.revisions[1].payload.items[0].unitPrice,'0.12');assert.equal(quote.revisions[0].payload.items[0].unitPrice,'12.30');assert.equal((await request(`${route}/revisions/2/pdf`)).status,400);assert.equal((await request(`${route}/revisions/1/pdf`)).status,200);
+    const simultaneous=await Promise.all(['A','B'].map((title)=>request(route,'PUT',{...revisionBody,title,version:quote.version})));assert.deepEqual(simultaneous.map((r)=>r.status).sort(),[200,409]);quote=await(await request(route)).json()as Quotation;assert.equal(quote.currentRevision,2);assert.equal(quote.revisions[0].payload.planning?.scheduleType,'product');assert.equal(quote.revisions[0].payload.planning?.endDate,'2099-08-03');assert.equal(quote.status,'DRAFT');assert.equal(quote.revisions[1].payload.items[0].unitPrice,'0.12');assert.equal(quote.revisions[0].payload.items[0].unitPrice,'12.30');assert.equal((await request(`${route}/revisions/2/pdf`)).status,200);assert.equal((await request(`${route}/revisions/1/pdf`)).status,200);
     await change('REVIEW');await change('APPROVED','',admin,201);await change('SENT','',commercial,400);await change('SENT','Proposta enviada por e-mail em ambiente de teste');await change('ACCEPTED','',commercial,400);await change('ACCEPTED','Cliente sintético confirmou por e-mail; referência TESTE-001');assert.equal((await request(route,'PUT',{...revisionBody,version:quote.version})).status,400);
     const history=await(await request(`${route}/history`)).json()as{total:number;items:{action:string}[]};assert.equal(history.total,8);assert.ok(history.items.some((h)=>h.action==='status.ACCEPTED'));
+    assert.equal((await request(route,'DELETE',{version:quote.version})).status,400);
+    for (const canceled of [false,true]) {
+      const created = await request('','POST',{...input,title:'Orçamento sintético para exclusão'});
+      assert.equal(created.status,201);
+      let removable = await created.json() as Quotation;
+      quoteIds.push(removable.id);
+      const deleteRoute = `/${removable.id}`;
+      if (canceled) {
+        const cancel = await request(`${deleteRoute}/status`,'PATCH',{version:removable.version,status:'CANCELED',note:'Teste de exclusão'});
+        assert.equal(cancel.status,200); removable = await cancel.json() as Quotation;
+      }
+      assert.equal((await request(deleteRoute,'DELETE',{version:removable.version},finance)).status,403);
+      assert.equal((await request(deleteRoute,'DELETE',{version:removable.version},{...commercial,'x-csrf-token':'invalid'})).status,403);
+      assert.equal((await request(deleteRoute,'DELETE',{version:removable.version+1})).status,409);
+      assert.equal((await request(deleteRoute,'DELETE',{version:removable.version})).status,200);
+      assert.equal((await request(deleteRoute)).status,404);
+      assert.equal(await db.quoteRevision.count({where:{quotationId:removable.id}}),0);
+      assert.equal(await db.quoteEvent.count({where:{quotationId:removable.id}}),0);
+      assert.equal(await db.auditEvent.count({where:{userId:actors[1],action:`quotations.deleted:${removable.id}`}}),1);
+    }
     const linked=await(await request(`?opportunityId=${opportunityId}`)).json()as{total:number};assert.equal(linked.total,1);
     const catalogEventCount=await db.commercialItemEvent.count({where:{itemId:item.id}});assert.equal(catalogEventCount,2);
     const long=structuredClone(quote);const rev=long.revisions[0];rev.payload.items=Array.from({length:60},(_,i)=>({...rev.payload.items[0],description:`${i+1}. Serviço de pavimentação com preparação da base, assentamento e acabamento. `.repeat(3).slice(0,300)}));rev.payload.terms=('Condição comercial detalhada: conferir medidas e disponibilidade com a RN.\n').repeat(40);await writeFile('../tmp/pdfs/rn-proposta-multipagina.pdf',await proposalPdf(long,rev));

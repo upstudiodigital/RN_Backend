@@ -1,0 +1,11 @@
+enum InventoryAssetKind {
+  vehicle
+  machine
+  equipment
+}
+
+enum InventoryFuelType {
+  diesel
+  gasoline
+  none
+}
