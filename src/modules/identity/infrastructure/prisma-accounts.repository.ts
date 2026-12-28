@@ -4,7 +4,7 @@ import type { AccountsRepository } from '../application/accounts.repository';
 import { AccountError, assertAccessChange, type AccountInput, type AccountUpdate, type AccountSearch, type AuditSearch } from '../domain/accounts';
 import type { Prisma } from '../../../generated/prisma/client';
 
-const selectAccount = { id: true, name: true, email: true, role: true, employee: true, active: true, mustChangePassword: true, version: true, createdAt: true } as const;
+const selectAccount = { id: true, name: true, nickname: true, email: true, role: true, employee: true, active: true, mustChangePassword: true, version: true, createdAt: true } as const;
 const revoke = (db: Prisma.TransactionClient, userId: string) => db.session.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
 async function lock(db: Prisma.TransactionClient) { await db.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`; }
 async function manager(db: Prisma.TransactionClient, actorId: string) {
@@ -54,9 +54,9 @@ export class PrismaAccountsRepository implements AccountsRepository {
       if (!current) throw new AccountError('NOT_FOUND');
       if (current.version !== input.version) throw new AccountError('STALE');
       assertAccessChange(actorId, current, input, await db.user.count({ where: { role: 'ADMIN', active: true } }));
-      const fields = (['name', 'email', 'role', 'active', 'employee'] as const).filter((field) => input[field] !== undefined && current[field] !== input[field]);
+      const fields = (['name', 'nickname', 'email', 'role', 'active', 'employee'] as const).filter((field) => input[field] !== undefined && current[field] !== input[field]);
       if (!fields.length) return db.user.findUniqueOrThrow({ where: { id: targetId }, select: selectAccount });
-      const user = await db.user.update({ where: { id: targetId }, data: { name: input.name, email: input.email, role: input.role, active: input.active, employee: input.employee, version: { increment: 1 } }, select: selectAccount });
+      const user = await db.user.update({ where: { id: targetId }, data: { name: input.name, nickname: input.nickname, email: input.email, role: input.role, active: input.active, employee: input.employee, version: { increment: 1 } }, select: selectAccount });
       if (fields.some((field) => ['email', 'role', 'active'].includes(field))) await revoke(db, targetId);
       await db.auditEvent.create({ data: { userId: actorId, targetUserId: targetId, action: 'identity.user.updated', details: { fields, previousRole: current.role, role: input.role, active: input.active } } });
       return user;

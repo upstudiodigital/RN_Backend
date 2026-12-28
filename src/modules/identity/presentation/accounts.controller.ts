@@ -6,6 +6,12 @@ import { AccountExceptionFilter } from './account-exception.filter';
 import { email, objectBody, pagination, password, role, text, uuid, version } from './account-validation';
 import type { SessionRequest } from './session-request';
 
+function nickname(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null || (typeof value === 'string' && !value.trim())) return null;
+  return text(value, 60);
+}
+
 function employeeFlag(userType: unknown, legacyEmployee: unknown): boolean | undefined {
   if (userType !== undefined) {
     if (userType !== 'employee' && userType !== 'standard') throw new BadRequestException('Tipo de usuário inválido');
@@ -35,9 +41,9 @@ export class AccountsController {
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   async create(@Body() body: unknown, @Req() request: SessionRequest) {
-    const input = objectBody(body, ['name', 'email', 'role', 'password', 'employee', 'userType']);
+    const input = objectBody(body, ['name', 'nickname', 'email', 'role', 'password', 'employee', 'userType']);
     const selectedRole = role(input.role);
-    return withUserType(await this.accounts.create(request.identity!.user.id, { name: text(input.name, 160), email: email(input.email), role: selectedRole, employee: employeeFlag(input.userType, input.employee) }, password(input.password)));
+    return withUserType(await this.accounts.create(request.identity!.user.id, { name: text(input.name, 160), nickname: nickname(input.nickname), email: email(input.email), role: selectedRole, employee: employeeFlag(input.userType, input.employee) }, password(input.password)));
   }
 
   @Post('register') 
@@ -47,14 +53,14 @@ export class AccountsController {
     const input = objectBody(body, ['name', 'email', 'role', 'password']);
     const selectedRole = role(input.role);
     if (selectedRole === 'EMPLOYEE') throw new BadRequestException('O perfil Funcionário deve ser cadastrado pela administração.');
-    return this.accounts.register({ name: text(input.name, 160), email: email(input.email), role: selectedRole }, password(input.password));
+    return this.accounts.register({ name: text(input.name, 160), nickname: nickname(input.nickname), email: email(input.email), role: selectedRole }, password(input.password));
   }
   @Patch(':id')
   async update(@Param('id') id: string, @Body() body: unknown, @Req() request: SessionRequest) {
-    const input = objectBody(body, ['name', 'email', 'role', 'active', 'version', 'employee', 'userType']);
+    const input = objectBody(body, ['name', 'nickname', 'email', 'role', 'active', 'version', 'employee', 'userType']);
     if (typeof input.active !== 'boolean') throw new BadRequestException('Status inválido');
     const selectedRole = role(input.role);
-    return withUserType(await this.accounts.update(request.identity!.user.id, uuid(id), { name: text(input.name, 160), email: email(input.email), role: selectedRole, active: input.active, employee: employeeFlag(input.userType, input.employee), version: version(input.version) }));
+    return withUserType(await this.accounts.update(request.identity!.user.id, uuid(id), { name: text(input.name, 160), nickname: nickname(input.nickname), email: email(input.email), role: selectedRole, active: input.active, employee: employeeFlag(input.userType, input.employee), version: version(input.version) }));
   }
   @Post(':id/reset-password')
   @HttpCode(204)

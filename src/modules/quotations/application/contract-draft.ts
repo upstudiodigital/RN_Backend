@@ -45,6 +45,6 @@ export function contractDraft(quote:Quotation, company:{document?:string;address
   ];
   const numberedSections=sections.map((section,index)=>({...section,title:`${index+1}. ${section.title.replace(/^\d+\.\s*/, '')}`}));
   const text=`MINUTA DE CONTRATO — ORÇAMENTO Nº ${quote.number} / REVISÃO ${revision.revision}\n\n`+numberedSections.map((s)=>s.title+'\n'+s.text).join('\n\n');
-  return {total:p.total,quotationId:quote.id,number:quote.number,revision:revision.revision,title:p.title,contractor,customer,missing,sections:numberedSections,text};
+  return {dueDate:planning?.deliveryDate??planning?.endDate??null,total:p.total,quotationId:quote.id,number:quote.number,revision:revision.revision,title:p.title,contractor,customer,missing,sections:numberedSections,text};
 }
 export type ContractDraft=ReturnType<typeof contractDraft>;

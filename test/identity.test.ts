@@ -27,7 +27,7 @@ class MemoryIdentity implements IdentityRepository {
 }
 async function fixture() {
   const repo = new MemoryIdentity();
-  repo.user = { id: randomUUID(), name: 'Pessoa Teste', email: 'teste@example.test', role: 'ADMIN', active: true, mustChangePassword: false, passwordHash: await new ScryptPasswords().hash(password) };
+  repo.user = { id: randomUUID(), name: 'Pessoa Teste', nickname: 'Pe', email: 'teste@example.test', role: 'ADMIN', active: true, mustChangePassword: false, passwordHash: await new ScryptPasswords().hash(password) };
   const module = await Test.createTestingModule({ imports: [AppModule] }).overrideProvider(IDENTITY_REPOSITORY).useValue(repo).compile();
   const app = module.createNestApplication();
   app.use(cookieParser()); app.useGlobalFilters(new SafeExceptionFilter()); app.setGlobalPrefix('api/v1');
@@ -51,7 +51,7 @@ test('sessão HTTP: acesso, CSRF, perfis, expiração, revogação e auditoria',
     assert.equal(repo.sessions.has(cookie.split('=')[1]), false, 'não persiste token em texto puro');
     const me = await fetch(`${base}/auth/me`, { headers: { cookie } });
     const data = await me.json() as { user: Record<string, unknown>; csrfToken: string };
-    assert.equal(me.status, 200); assert.equal(data.user.role, 'ADMIN');
+    assert.equal(me.status, 200); assert.equal(data.user.role, 'ADMIN'); assert.equal(data.user.nickname, 'Pe');
     assert.equal('passwordHash' in data.user, false); assert.equal('token' in data, false);
     assert.equal((await fetch(`${base}/identity/roles`, { headers: { cookie } })).status, 200);
     repo.user.role = 'COMMERCIAL';

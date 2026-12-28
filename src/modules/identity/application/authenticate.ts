@@ -28,7 +28,7 @@ export class Authenticate {
     const session = await this.repository.findSession(hashToken(token));
     if (!session || session.revokedAt || session.expiresAt.getTime() <= Date.now() || !session.user.active) throw new InvalidSession();
     const { id, name, email, role } = session.user;
-    const user: SessionUser = { id, name, email, role, permissions: permissionsFor(role), mustChangePassword: session.user.mustChangePassword ?? false };
+    const user: SessionUser = { id, name, nickname: session.user.nickname ?? null, email, role, permissions: permissionsFor(role), mustChangePassword: session.user.mustChangePassword ?? false };
     return { sessionId: session.id, user, csrfToken: csrfFor(token), expiresAt: session.expiresAt };
   }
   async logout(sessionId: string, userId: string) { await this.repository.revokeSession(sessionId, userId); }

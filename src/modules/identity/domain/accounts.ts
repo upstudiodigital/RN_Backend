@@ -1,6 +1,6 @@
 import type { Role } from './permissions';
-export interface Account { id: string; name: string; email: string; role: Role; employee?: boolean; active: boolean; mustChangePassword: boolean; version: number; createdAt: Date; }
-export interface AccountInput { name: string; email: string; role: Role; employee?: boolean; }
+export interface Account { id: string; name: string; nickname?: string | null; email: string; role: Role; employee?: boolean; active: boolean; mustChangePassword: boolean; version: number; createdAt: Date; }
+export interface AccountInput { name: string; nickname?: string | null; email: string; role: Role; employee?: boolean; }
 export interface AccountUpdate extends AccountInput { active: boolean; version: number; }
 export interface AccountSearch { page: number; pageSize: number; search: string; active?: boolean; role?: Role; }
 export interface AuditSearch { page: number; pageSize: number; action?: string; }
