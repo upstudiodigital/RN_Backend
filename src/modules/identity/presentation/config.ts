@@ -8,4 +8,4 @@ export function allowedOrigins(): string[] {
   return origins;
 }
 export const cookieName = () => process.env.NODE_ENV === 'production' ? '__Secure-rn_session' : 'rn_session';
-export const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict' as const, path: '/api/v1' });
+export const cookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: process.env.NODE_ENV === 'production' ? 'none' as const : 'strict' as const, path: '/api/v1' });
