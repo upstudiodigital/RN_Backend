@@ -24,6 +24,7 @@ import { PrismaQuotationRepository } from "./infrastructure/prisma-quotation.rep
 import { QuotationsController } from "./presentation/quotations.controller";
 
 @Module({
+  exports: [ManageQuotations],
   imports: [InventoryModule, DatabaseModule, PartiesModule, CrmModule],
   controllers: [QuotationsController],
   providers: [

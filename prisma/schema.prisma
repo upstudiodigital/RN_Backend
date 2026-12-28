@@ -268,6 +268,8 @@ model CommercialItemEvent {
 }
 
 model Quotation {
+  financialRecords FinancialRecord[]
+  attachments FinancialAttachment[]
   id String @id @default(uuid()) @db.Uuid
   number Int @unique @default(autoincrement())
   title String @db.VarChar(160)
@@ -381,4 +383,48 @@ model InventoryAssetEvent {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([assetId, createdAt])
   @@map("inventory_asset_events")
+}
+
+model FinancialRecord {
+  id String @id @default(uuid()) @db.Uuid
+  kind FinancialRecordKind
+  status FinancialRecordStatus @default(draft)
+  title String
+  reference String?
+  counterparty String?
+  amount Decimal? @db.Decimal(15,2)
+  issueDate DateTime? @db.Date
+  dueDate DateTime? @db.Date
+  notes String @default("")
+  quotationId String? @db.Uuid
+  quotation Quotation? @relation(fields:[quotationId], references:[id], onDelete:SetNull)
+  sourceRevision Int?
+  originKey String? @unique
+  content Json?
+  documentText String?
+  version Int @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  attachments FinancialAttachment[]
+  @@index([kind,createdAt])
+  @@map("financial_records")
+}
+model FinancialAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  quotationId String? @db.Uuid
+  quotation Quotation? @relation(fields:[quotationId],references:[id],onDelete:Cascade)
+  recordId String? @db.Uuid
+  record FinancialRecord? @relation(fields:[recordId],references:[id],onDelete:Cascade)
+  kind FinancialAttachmentKind @default(other)
+  fileName String
+  mimeType String
+  size Int
+  bytes Bytes
+  signed Boolean @default(false)
+  actorId String @db.Uuid
+  actorName String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([quotationId,createdAt])
+  @@index([recordId,createdAt])
+  @@map("financial_attachments")
 }

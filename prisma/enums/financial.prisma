@@ -1,0 +1,18 @@
+enum FinancialRecordKind {
+  contract
+  procurement
+  invoice
+}
+enum FinancialRecordStatus {
+  draft
+  active
+  completed
+  canceled
+}
+enum FinancialAttachmentKind {
+  quotation
+  contract
+  procurement
+  invoice
+  other
+}

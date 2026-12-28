@@ -1,3 +1,4 @@
+import { contractDraft } from './contract-draft';
 import type { InventoryDirectory } from "../../inventory/inventory.contract";
 import {
   estimateUsage,
@@ -198,6 +199,7 @@ export class ManageQuotations {
     await this.get(id);
     return this.repo.history(id, page);
   }
+  async contract(id:string, company:{document?:string;address?:string}={}) { return contractDraft(await this.get(id), company); }
   async proposal(id: string, revision: number) {
     const quote = await this.get(id);
     const saved = quote.revisions.find((r) => r.revision === revision);
