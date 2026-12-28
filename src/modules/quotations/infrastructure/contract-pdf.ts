@@ -15,6 +15,6 @@ export function contractPdf(draft:ContractDraft):Promise<Buffer> {
   for(const section of draft.sections){if(doc.y+65>775)doc.addPage();doc.font('Helvetica-Bold').fontSize(11).fillColor('#26272e').text(section.title,48,doc.y,{width:499});doc.moveDown(.4);line(section.text);doc.moveDown(.6);}
   if(doc.y+112>775)doc.addPage();const y=doc.y+42;
   for(const [x,name,role]of [[48,draft.contractor,'Contratada'],[312,draft.customer,'Contratante']]as const){doc.moveTo(x,y).lineTo(x+235,y).strokeColor('#656773').stroke();doc.font('Helvetica-Bold').fontSize(9).fillColor('#26272e').text(name,x,y+8,{width:235,align:'center'});doc.font('Helvetica').fontSize(8).text(role,x,doc.y+3,{width:235,align:'center'});}
-  const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);doc.page.margins.bottom=0;doc.font('Helvetica').fontSize(8).fillColor('#656773').text(`RN | Minuta - orçamento ${draft.number} - revisão ${draft.revision}`,48,795,{width:390,lineBreak:false});doc.text(`${i+1} / ${pages.count}`,460,795,{width:87,align:'right',lineBreak:false});}doc.end();
+  const pages=doc.bufferedPageRange();for(let i=0;i<pages.count;i++){doc.switchToPage(i);header();doc.page.margins.bottom=0;doc.font('Helvetica').fontSize(8).fillColor('#656773').text(`RN | Minuta - orçamento ${draft.number} - revisão ${draft.revision}`,48,795,{width:390,lineBreak:false});doc.text(`${i+1} / ${pages.count}`,460,795,{width:87,align:'right',lineBreak:false});}doc.end();
  });
 }
