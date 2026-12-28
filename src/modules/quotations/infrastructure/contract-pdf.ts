@@ -1,9 +1,8 @@
-import PDFDocument from 'pdfkit';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { rnPdfLogo } from '../../../shared/infrastructure/pdf-assets';
 import type { ContractDraft } from '../application/contract-draft';
-const logo=readFileSync(resolve(__dirname,'../../../../assets/rn-logo.png'));
-export function contractPdf(draft:ContractDraft):Promise<Buffer> {
+export async function contractPdf(draft:ContractDraft):Promise<Buffer> {
+ const {default:PDFDocument}=await import('pdfkit');
+ const logo=rnPdfLogo();
  return new Promise((resolve,reject)=>{
   const doc=new PDFDocument({size:'A4',margins:{top:96,bottom:60,left:48,right:48},bufferPages:true,info:{Title:`RN - Minuta do contrato ${draft.number} revisão ${draft.revision}`,Author:'RN Pavimentações e Terraplanagem'}});
   const chunks:Buffer[]=[];doc.on('data',(b:Buffer)=>chunks.push(b));doc.on('error',reject);doc.on('end',()=>resolve(Buffer.concat(chunks)));

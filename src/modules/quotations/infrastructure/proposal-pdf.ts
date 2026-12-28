@@ -1,6 +1,4 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import PDFDocument from "pdfkit";
+import { rnPdfLogo } from "../../../shared/infrastructure/pdf-assets";
 import type { Quotation, Revision } from "../application/quotation.repository";
 
 const colors = {
@@ -11,7 +9,6 @@ const colors = {
   light: "#f2f2f5",
   red: "#a92339",
 };
-const logo = readFileSync(resolve(__dirname, "../../../../assets/rn-logo.png"));
 const units: Record<string, string> = {
   UN: "unidade",
   M: "metro linear",
@@ -58,10 +55,12 @@ export function proposalRecords(quote: Quotation, revision: Revision) {
   };
 }
 
-export function proposalPdf(
+export async function proposalPdf(
   quote: Quotation,
   revision: Revision,
 ): Promise<Buffer> {
+  const { default: PDFDocument } = await import("pdfkit");
+  const logo = rnPdfLogo();
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
       size: "A4",

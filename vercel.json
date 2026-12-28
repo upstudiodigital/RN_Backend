@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nestjs",
+  "buildCommand": "npm run prisma:generate",
+  "functions": {
+    "src/main.ts": {
+      "includeFiles": "{assets/**,node_modules/pdfkit/js/standard-fonts/**,node_modules/pdfkit/js/data/**}"
+    }
+  }
+}

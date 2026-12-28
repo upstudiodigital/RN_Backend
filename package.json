@@ -17,7 +17,8 @@
     "test:postgres": "tsx --test integration/*.test.ts",
     "predev": "npm run prisma:generate",
     "db:seed": "tsx src/scripts/seed.ts --calculator",
-    "db:seed:local": "tsx src/scripts/seed.ts"
+    "db:seed:local": "tsx src/scripts/seed.ts",
+    "test:serverless": "npm run build && tsx --test integration/serverless.test.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.0",
@@ -50,7 +51,7 @@
     "typescript": "~5.9.3"
   },
   "engines": {
-    "node": ">=22.22.0"
+    "node": "24.x"
   },
   "overrides": {
     "effect": "3.22.6"

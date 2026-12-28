@@ -17,7 +17,7 @@ async function bootstrap() {
   app.enableShutdownHooks();
   const port = Number(process.env.PORT ?? 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT inválida');
-  await app.listen(port, process.env.HOST ?? '127.0.0.1');
+  await app.listen(port, process.env.HOST ?? (process.env.VERCEL ? '0.0.0.0' : '127.0.0.1'));
 }
 
 void bootstrap().catch(() => { console.error('Falha ao iniciar API. Verifique a configuração do ambiente.'); process.exitCode = 1; });
