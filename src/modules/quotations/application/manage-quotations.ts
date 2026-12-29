@@ -1,4 +1,4 @@
-import { contractDraft } from './contract-draft';
+import { contractDraft } from "./contract-draft";
 import type { InventoryDirectory } from "../../inventory/inventory.contract";
 import {
   estimateUsage,
@@ -190,8 +190,13 @@ export class ManageQuotations {
   }
   async remove(id: string, version: number, actor: Actor) {
     const quote = await this.get(id);
-    if (quote.version !== version) throw new QuoteError('STALE', 'Orçamento alterado. Atualize a tela.');
-    if (!['DRAFT', 'CANCELED'].includes(quote.status)) throw new QuoteError('INVALID', 'Somente orçamentos em rascunho ou cancelados podem ser excluídos.');
+    if (quote.version !== version)
+      throw new QuoteError("STALE", "Orçamento alterado. Atualize a tela.");
+    if (!["DRAFT", "CANCELED"].includes(quote.status))
+      throw new QuoteError(
+        "INVALID",
+        "Somente orçamentos em rascunho ou cancelados podem ser excluídos.",
+      );
     await this.repo.remove(id, version, actor);
     return { deleted: true };
   }
@@ -199,7 +204,14 @@ export class ManageQuotations {
     await this.get(id);
     return this.repo.history(id, page);
   }
-  async contract(id:string, company:{document?:string;address?:string}={}) { return contractDraft(await this.get(id), company); }
+  async contract(id: string) {
+    return contractDraft(await this.get(id), {
+      legalName: process.env.RN_COMPANY_LEGAL_NAME,
+      tradeName: process.env.RN_COMPANY_TRADE_NAME,
+      document: process.env.RN_COMPANY_DOCUMENT,
+      address: process.env.RN_COMPANY_ADDRESS,
+    });
+  }
   async proposal(id: string, revision: number) {
     const quote = await this.get(id);
     const saved = quote.revisions.find((r) => r.revision === revision);

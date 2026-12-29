@@ -1,5 +1,10 @@
-import { InventoryAssetKind, InventoryFuelType, type AssetKind, type FuelType } from './inventory.enums';
-export type { AssetKind, FuelType } from './inventory.enums';
+import {
+  InventoryAssetKind,
+  InventoryFuelType,
+  type AssetKind,
+  type FuelType,
+} from "./inventory.enums";
+export type { AssetKind, FuelType } from "./inventory.enums";
 export interface AssetInput {
   name: string;
   identifier: string | null;
@@ -9,10 +14,13 @@ export interface AssetInput {
   metersPerLiter: string | null;
   hourlyRate: string | null;
   available: boolean;
+  unavailableReason?: string | null;
+  notes?: string | null;
 }
 export interface Asset extends AssetInput {
   id: string;
   version: number;
+  photoCount?: number;
 }
 export interface Usage {
   assetId: string;
@@ -74,6 +82,8 @@ export function assetInput(value: unknown): AssetInput {
           "metersPerLiter",
           "hourlyRate",
           "available",
+          "unavailableReason",
+          "notes",
           "version",
         ].includes(k),
     )
@@ -107,6 +117,16 @@ export function assetInput(value: unknown): AssetInput {
       "INVALID",
       "Informe horas por litro para estimar os metros percorridos.",
     );
+  const optionalText = (value: unknown, max: number) => {
+    if (value === undefined || value === null) return value;
+    if (typeof value !== "string" || value.trim().length > max) {
+      throw new InventoryError(
+        "INVALID",
+        "Confira o motivo e as observações do item.",
+      );
+    }
+    return value.trim() || null;
+  };
   return {
     name,
     identifier: identifier || null,
@@ -116,6 +136,10 @@ export function assetInput(value: unknown): AssetInput {
     metersPerLiter,
     hourlyRate: optional(v.hourlyRate, 2, true),
     available: v.available,
+    unavailableReason: v.available
+      ? null
+      : optionalText(v.unavailableReason, 300),
+    notes: optionalText(v.notes, 2000),
   };
 }
 export function parseUsage(value: unknown): Usage[] {

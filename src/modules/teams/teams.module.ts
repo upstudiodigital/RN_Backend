@@ -3,6 +3,8 @@ import {
   Body,
   ConflictException,
   Controller,
+  Delete,
+  HttpCode,
   Get,
   Inject,
   Injectable,
@@ -22,7 +24,11 @@ import {
 } from "../identity/presentation/account-validation";
 
 const person = { id: true, name: true } as const;
-const eligible = { employee: true, active: true } as const;
+const eligible = {
+  employee: true,
+  active: true,
+  operationalAvailable: true,
+} as const;
 
 @Injectable()
 class Teams {
@@ -49,26 +55,54 @@ class Teams {
     const db = this.prisma.getClient();
     const [teams, people] = await db.$transaction([
       db.team.findMany({
-        include: { members: { select: { user: { select: person } } } },
+        include: {
+          members: {
+            orderBy: [{ position: "asc" }, { userId: "asc" }],
+            select: { leader: true, user: { select: person } },
+          },
+        },
         orderBy: { name: "asc" },
       }),
       db.user.findMany({
-        where: eligible,
-        select: person,
+        where: { employee: true },
+        select: {
+          ...person,
+          active: true,
+          role: true,
+          jobTitle: true,
+          operationalAvailable: true,
+          operationalReason: true,
+          photoId: true,
+        },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
     ]);
     return {
       teams: teams.map(({ members, ...team }) => ({
         ...team,
-        members: members.map(({ user }) => user),
+        members: members.map(({ user, leader }) => ({ ...user, leader })),
       })),
-      people,
+      people: people.map(({ photoId, ...person }) => ({
+        ...person,
+        hasPhoto: photoId !== null,
+      })),
     };
   }
 
+  async archive(id: string) {
+    const result = await this.prisma
+      .getClient()
+      .team.updateMany({ where: { id }, data: { active: false } });
+    if (!result.count) throw new NotFoundException("Equipe não encontrada.");
+  }
+
   async save(id: string | null, body: unknown) {
-    const input = objectBody(body, ["name", "active", "memberIds"]);
+    const input = objectBody(body, [
+      "name",
+      "active",
+      "memberIds",
+      "leaderIds",
+    ]);
     const name = text(input.name, 160);
     if (
       typeof input.active !== "boolean" ||
@@ -84,6 +118,12 @@ class Teams {
     const ids = [
       ...new Set(input.memberIds.map((member) => uuid(text(member, 36)))),
     ];
+    const leaderIds = input.leaderIds ?? [];
+    if (!Array.isArray(leaderIds) || leaderIds.length > 100)
+      throw new BadRequestException("Informe líderes válidos.");
+    const leaders = new Set(leaderIds.map((leader) => uuid(text(leader, 36))));
+    if ([...leaders].some((leader) => !ids.includes(leader)))
+      throw new BadRequestException("Os líderes devem integrar a equipe.");
     try {
       return await this.prisma.getClient().$transaction(async (db) => {
         await db.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`;
@@ -96,9 +136,28 @@ class Teams {
           );
         }
         const members = {
-          createMany: { data: ids.map((userId) => ({ userId })) },
+          createMany: {
+            data: ids.map((userId, position) => ({
+              userId,
+              position,
+              leader: leaders.has(userId),
+            })),
+          },
         };
-        if (!id) return db.team.create({ data: { name, active, members } });
+        if (!id) {
+          const [available] = await db.$queryRaw<Array<{ code: string }>>`
+            SELECT '#' || lpad(number::text, 4, '0') AS code
+            FROM generate_series(1, 9999) AS series(number)
+            WHERE NOT EXISTS (SELECT 1 FROM teams WHERE teams.code = '#' || lpad(number::text, 4, '0'))
+            ORDER BY number LIMIT 1`;
+          if (!available)
+            throw new ConflictException(
+              "Não há códigos de equipe disponíveis.",
+            );
+          return db.team.create({
+            data: { name, active, members, code: available.code },
+          });
+        }
         return db.team.update({
           where: { id },
           data: { name, active, members: { deleteMany: {}, ...members } },
@@ -126,6 +185,12 @@ class TeamsController {
   @Post() create(@Body() body: unknown) {
     return this.teams.save(null, body);
   }
+  @Delete(":id")
+  @HttpCode(204)
+  archive(@Param("id") id: string) {
+    return this.teams.archive(uuid(id));
+  }
+
   @Put(":id") update(@Param("id") id: string, @Body() body: unknown) {
     return this.teams.save(uuid(id), body);
   }

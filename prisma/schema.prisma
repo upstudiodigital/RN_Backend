@@ -73,6 +73,16 @@ model User {
   email        String   @unique @db.VarChar(254)
   name         String   @db.VarChar(160)
   nickname     String?  @db.VarChar(60)
+  jobTitle     String?  @db.VarChar(120)
+  operationalAvailable Boolean @default(true)
+  operationalReason String? @db.VarChar(200)
+  preferences  Json?
+  photoUrl String?
+  photoId String?
+  photoPublicId String?
+  wallpaperUrl String?
+  wallpaperId String?
+  wallpaperPublicId String?
   passwordHash String   @db.VarChar(255)
   active       Boolean  @default(true)
   mustChangePassword Boolean @default(false)
@@ -86,6 +96,7 @@ model User {
   createdAt    DateTime @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime @updatedAt @db.Timestamptz(3)
 
+  serviceOrders ServiceOrderAssignee[]
   @@map("users")
 }
 
@@ -330,7 +341,10 @@ model Team {
   id String @id @default(uuid()) @db.Uuid
   name String @unique @db.VarChar(160)
   active Boolean @default(true)
+  code String @unique @db.VarChar(5)
+  createdAt DateTime? @default(now()) @db.Timestamptz(3)
   members TeamMember[]
+  financialRecords FinancialRecord[]
 
   @@map("teams")
 }
@@ -338,6 +352,8 @@ model Team {
 model TeamMember {
   teamId String @db.Uuid
   userId String @db.Uuid
+  leader Boolean @default(false)
+  position Int @default(0)
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -368,10 +384,14 @@ model InventoryAsset {
   metersPerLiter Decimal? @db.Decimal(15, 3)
   hourlyRate Decimal? @db.Decimal(15, 2)
   available Boolean @default(true)
+  photos InventoryPhoto[]
+  unavailableReason String? @db.VarChar(300)
+  notes String? @db.VarChar(2000)
   version Int @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   events InventoryAssetEvent[]
+  reservations EquipmentReservation[]
   @@index([kind, available, name])
   @@map("inventory_assets")
 }
@@ -399,6 +419,11 @@ model FinancialRecord {
   amount Decimal? @db.Decimal(15,2)
   issueDate DateTime? @db.Date
   dueDate DateTime? @db.Date
+  paidDate DateTime? @db.Date
+  signatureDate DateTime? @db.Date
+  receivedAmount Decimal? @db.Decimal(15,2)
+  receipts SalesReceipt[]
+  archivedAt DateTime? @db.Timestamptz(3)
   notes String @default("")
   quotationId String? @db.Uuid
   quotation Quotation? @relation(fields:[quotationId], references:[id], onDelete:SetNull)
@@ -406,11 +431,19 @@ model FinancialRecord {
   originKey String? @unique
   content Json?
   documentText String?
+  contractFields Json?
   version Int @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
   attachments FinancialAttachment[]
+  teamId String? @db.Uuid
+  team Team? @relation(fields: [teamId], references: [id], onDelete: Restrict)
+  reservations EquipmentReservation[]
+  serviceOrders ServiceOrder[]
+  @@index([teamId])
   @@index([kind,createdAt])
+  @@index([kind,archivedAt,dueDate])
+  @@index([kind,status,signatureDate])
   @@map("financial_records")
 }
 model FinancialAttachment {
@@ -419,16 +452,89 @@ model FinancialAttachment {
   quotation Quotation? @relation(fields:[quotationId],references:[id],onDelete:Cascade)
   recordId String? @db.Uuid
   record FinancialRecord? @relation(fields:[recordId],references:[id],onDelete:Cascade)
+  serviceOrderId String? @db.Uuid
+  serviceOrder ServiceOrder? @relation(fields: [serviceOrderId], references: [id], onDelete: Restrict)
+  cloudAssetId String?
+  cloudPublicId String?
+  cloudUrl String?
   kind FinancialAttachmentKind @default(other)
   fileName String
-  mimeType String
-  size Int
-  bytes Bytes
+  bytes Bytes?
   signed Boolean @default(false)
+  removedAt DateTime? @db.Timestamptz(3)
   actorId String @db.Uuid
   actorName String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   @@index([quotationId,createdAt])
   @@index([recordId,createdAt])
+  @@index([serviceOrderId,createdAt])
   @@map("financial_attachments")
+}
+
+model EquipmentReservation {
+  recordId String @db.Uuid
+  assetId String @db.Uuid
+  startDate DateTime @db.Date
+  endDate DateTime @db.Date
+  record FinancialRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  asset InventoryAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([recordId, assetId])
+  @@index([assetId, startDate, endDate])
+  @@map("equipment_reservations")
+}
+
+model ServiceOrder {
+  id String @id @default(uuid()) @db.Uuid
+  number String @unique @db.VarChar(80)
+  title String @db.VarChar(160)
+  description String
+  status String @db.VarChar(20)
+  openedDate DateTime @db.Date
+  dueDate DateTime? @db.Date
+  notes String
+  originId String @db.Uuid
+  origin FinancialRecord @relation(fields: [originId], references: [id], onDelete: Restrict)
+  assignees ServiceOrderAssignee[]
+  attachments FinancialAttachment[]
+  version Int @default(0)
+  archivedAt DateTime? @db.Timestamptz(3)
+  @@index([archivedAt, status, dueDate])
+  @@index([originId])
+  @@map("service_orders")
+}
+
+model ServiceOrderAssignee {
+  orderId String @db.Uuid
+  userId String @db.Uuid
+  order ServiceOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  @@id([orderId, userId])
+  @@index([userId])
+  @@map("service_order_assignees")
+}
+
+model InventoryPhoto {
+  assetId String @db.Uuid
+  slot Int
+  photoUrl String
+  photoId String
+  photoPublicId String
+  asset InventoryAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+
+  @@id([assetId, slot])
+  @@map("inventory_photos")
+}
+
+model SalesReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  recordId String @db.Uuid
+  record FinancialRecord @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  paidOn DateTime @db.Date
+  method String @db.VarChar(20)
+  amount Decimal @db.Decimal(15, 2)
+  fee Decimal @default(0) @db.Decimal(15, 2)
+  @@index([paidOn])
+  @@index([recordId])
+  @@map("sales_receipts")
 }

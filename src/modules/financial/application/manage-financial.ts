@@ -6,6 +6,7 @@ import {
   RECORD_KINDS,
   recordInput,
 } from "../domain/financial";
+import type { DocumentFolder } from "../../../shared/infrastructure/cloudinary-documents";
 import type { Owner } from "../domain/financial";
 import type { FinancialRepository } from "./financial.repository";
 export class ManageFinancial {
@@ -41,15 +42,32 @@ export class ManageFinancial {
   }
   async generate(quotationId: string, actor: Actor) {
     const quote = await this.quotes.get(quotationId);
-    const draft = await this.quotes.contract(quotationId, {
-      document: process.env.RN_COMPANY_DOCUMENT,
-      address: process.env.RN_COMPANY_ADDRESS,
-    });
+    const draft = await this.quotes.contract(quotationId);
     return this.repo.contract(quotationId, quote.version, draft, actor);
   }
   async owner(owner: Owner) {
-    if (owner.quotationId) await this.quotes.get(owner.quotationId);
-    else await this.get(owner.recordId!);
+    if (owner.quotationId) {
+      await this.quotes.get(owner.quotationId);
+      return "budgets" as const;
+    }
+    if (owner.recordId) {
+      const record = await this.get(owner.recordId);
+      return (
+        {
+          contract: "contracts",
+          procurement: "bids",
+          invoice: "invoices",
+          payable: "payables",
+        } as const
+      )[record.kind];
+    }
+    if (
+      !owner.serviceOrderId ||
+      !(await this.repo.serviceOrderExists(owner.serviceOrderId))
+    ) {
+      throw new QuoteError("NOT_FOUND", "Ordem de serviço não encontrada.");
+    }
+    return "service-orders" as const;
   }
   async attachments(owner: Owner) {
     await this.owner(owner);
@@ -61,8 +79,9 @@ export class ManageFinancial {
     kind: unknown,
     signed: unknown,
     actor: Actor,
+    replaceId?: string,
   ) {
-    await this.owner(owner);
+    const folder: DocumentFolder = await this.owner(owner);
     if (!file?.buffer.length || file.buffer.length > 10485760)
       throw new QuoteError("INVALID", "Selecione um arquivo de até 10 MB.");
     const b = file.buffer;
@@ -89,19 +108,38 @@ export class ManageFinancial {
         .replace(/[<>:"|?*]/g, "_")
         .replace(/\p{Cc}/gu, "")
         .slice(0, 180) || "documento";
+    const extension = fileName.split(".").at(-1)?.toLowerCase();
+    const extensions: Record<string, string[]> = {
+      "application/pdf": ["pdf"],
+      "image/png": ["png"],
+      "image/jpeg": ["jpg", "jpeg"],
+      "application/xml": ["xml"],
+    };
+    if (!extensions[mimeType].includes(extension ?? "")) {
+      throw new QuoteError(
+        "INVALID",
+        "A extensão deve corresponder ao conteúdo do arquivo.",
+      );
+    }
     return this.repo.upload(
       owner,
       {
         kind: oneOf(kind, ATTACHMENT_KINDS),
         fileName,
         mimeType,
-        size: b.length,
         signed: signed === "true",
         bytes: b,
+        folder,
       },
       actor,
+      replaceId,
     );
   }
+  async removeAttachment(owner: Owner, id: string, actor: Actor) {
+    await this.owner(owner);
+    return this.repo.removeAttachment(owner, id, actor);
+  }
+
   async download(owner: Owner, id: string) {
     await this.owner(owner);
     const file = await this.repo.download(owner, id);

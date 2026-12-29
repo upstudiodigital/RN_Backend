@@ -1,4 +1,4 @@
-import { assetInput } from "../domain/inventory";
+import { assetInput, InventoryError } from "../domain/inventory";
 import type { InventoryRepository } from "./inventory.repository";
 
 export class ManageInventory {
@@ -18,6 +18,12 @@ export class ManageInventory {
     body: unknown,
     actor: { id: string; name: string },
   ) {
-    return this.repo.save(id, version, assetInput(body), actor);
+    const input = assetInput(body);
+    if (!id && input.kind === "equipment")
+      throw new InventoryError(
+        "INVALID",
+        "Inclua cinco fotografias para cadastrar o equipamento.",
+      );
+    return this.repo.save(id, version, input, actor);
   }
 }

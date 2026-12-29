@@ -27,19 +27,14 @@ export class ManageAccounts {
     );
   }
 
-  async register(input: AccountInput, password: string) {
-    const user = await this.accounts.findUser(
-      input?.email.trim().toLowerCase(),
-    );
-
-    const passwordHashed = await this.passwords.hash(password);
-
-    return this.accounts.createUser(input, passwordHashed);
-  }
-
-  
   update(actorId: string, id: string, input: AccountUpdate) {
-    return this.accounts.update(actorId, id, { ...input, employee: input.role === "EMPLOYEE" ? true : input.employee });
+    return this.accounts.update(actorId, id, {
+      ...input,
+      employee: input.role === "EMPLOYEE" ? true : input.employee,
+    });
+  }
+  inactivate(actorId: string, id: string, version: number) {
+    return this.accounts.inactivate(actorId, id, version);
   }
   async resetPassword(
     actorId: string,

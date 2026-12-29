@@ -7,8 +7,12 @@ import {
   type AssetInput,
 } from "../domain/inventory";
 import type { InventoryRepository } from "../application/inventory.repository";
-const map = (row: InventoryAsset): Asset => ({
+const map = ({
+  _count,
+  ...row
+}: InventoryAsset & { _count?: { photos: number } }): Asset => ({
   ...row,
+  photoCount: _count?.photos ?? 0,
   kind: row.kind as Asset["kind"],
   fuelType: row.fuelType as Asset["fuelType"],
   hoursPerLiter: row.hoursPerLiter?.toFixed(3) ?? null,
@@ -42,6 +46,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
       db.inventoryAsset.findMany({
         where,
         orderBy: [{ name: "asc" }, { id: "asc" }],
+        include: { _count: { select: { photos: true } } },
         take: 10,
         skip: (page - 1) * 10,
       }),
@@ -51,12 +56,10 @@ export class PrismaInventoryRepository implements InventoryRepository {
   }
   async options() {
     return (
-      await this.prisma
-        .getClient()
-        .inventoryAsset.findMany({
-          where: { available: true },
-          orderBy: [{ name: "asc" }, { id: "asc" }],
-        })
+      await this.prisma.getClient().inventoryAsset.findMany({
+        where: { available: true },
+        orderBy: [{ name: "asc" }, { id: "asc" }],
+      })
     ).map(map);
   }
   async find(ids: string[]) {
@@ -75,6 +78,22 @@ export class PrismaInventoryRepository implements InventoryRepository {
     return this.prisma.getClient().$transaction(async (db) => {
       let row: InventoryAsset;
       if (id) {
+        if (input.kind === "equipment") {
+          const current = await db.inventoryAsset.findUnique({
+            where: { id },
+            select: { kind: true, _count: { select: { photos: true } } },
+          });
+          if (
+            current &&
+            current.kind !== "equipment" &&
+            !current._count.photos
+          ) {
+            throw new InventoryError(
+              "INVALID",
+              "Inclua cinco fotografias para cadastrar o equipamento.",
+            );
+          }
+        }
         const changed = await db.inventoryAsset.updateMany({
           where: { id, version },
           data: { ...input, version: { increment: 1 } },
@@ -99,13 +118,11 @@ export class PrismaInventoryRepository implements InventoryRepository {
     });
   }
   history(id: string) {
-    return this.prisma
-      .getClient()
-      .inventoryAssetEvent.findMany({
-        where: { assetId: id },
-        select: { id: true, actorName: true, version: true, createdAt: true },
-        orderBy: { createdAt: "desc" },
-        take: 50,
-      });
+    return this.prisma.getClient().inventoryAssetEvent.findMany({
+      where: { assetId: id },
+      select: { id: true, actorName: true, version: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    });
   }
 }

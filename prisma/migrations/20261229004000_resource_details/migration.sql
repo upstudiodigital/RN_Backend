@@ -1,0 +1,4 @@
+BEGIN;
+ALTER TABLE "users" ADD COLUMN "jobTitle" VARCHAR(120);
+ALTER TABLE "inventory_assets" ADD COLUMN "unavailableReason" VARCHAR(300), ADD COLUMN "notes" VARCHAR(2000);
+COMMIT;

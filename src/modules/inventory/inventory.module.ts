@@ -1,3 +1,6 @@
+import { CloudinaryDocuments } from "../../shared/infrastructure/cloudinary-documents";
+import { InventoryPhotos } from "./infrastructure/inventory-photos";
+import { InventoryPhotosController } from "./presentation/inventory-photos.controller";
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "../../shared/infrastructure/database.module";
 import {
@@ -11,8 +14,10 @@ import { INVENTORY_DIRECTORY } from "./inventory.contract";
 
 @Module({
   imports: [DatabaseModule],
-  controllers: [InventoryController],
+  controllers: [InventoryController, InventoryPhotosController],
   providers: [
+    CloudinaryDocuments,
+    InventoryPhotos,
     { provide: INVENTORY_REPOSITORY, useClass: PrismaInventoryRepository },
     { provide: INVENTORY_DIRECTORY, useExisting: INVENTORY_REPOSITORY },
     {

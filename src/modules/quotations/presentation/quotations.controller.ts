@@ -1,4 +1,4 @@
-import { contractPdf } from '../infrastructure/contract-pdf';
+import { contractPdf } from "../infrastructure/contract-pdf";
 import {
   Body,
   Catch,
@@ -121,12 +121,12 @@ export class QuotationsController {
   @Get(":id") get(@Param("id") id: string) {
     return this.quotes.get(uuid(id));
   }
-  @Delete(':id') @RequirePermissions('quotations:write') remove(
-    @Param('id') id: string,
+  @Delete(":id") @RequirePermissions("quotations:write") remove(
+    @Param("id") id: string,
     @Body() body: unknown,
     @Req() r: SessionRequest,
   ) {
-    const input = object(body, ['version']);
+    const input = object(body, ["version"]);
     return this.quotes.remove(uuid(id), version(input.version), actor(r));
   }
   @Get(":id/history") history(
@@ -187,13 +187,24 @@ export class QuotationsController {
       actor(r),
     );
   }
-  @Get(':id/contract') @RequirePermissions('quotations:write') contract(@Param('id') id:string) {
-    return this.quotes.contract(uuid(id),{document:process.env.RN_COMPANY_DOCUMENT,address:process.env.RN_COMPANY_ADDRESS});
+  @Get(":id/contract") @RequirePermissions("quotations:write") contract(
+    @Param("id") id: string,
+  ) {
+    return this.quotes.contract(uuid(id));
   }
-  @Get(':id/contract/pdf') @RequirePermissions('quotations:write') async contractPdf(@Param('id') id:string,@Res() response:Response) {
-    const draft=await this.quotes.contract(uuid(id),{document:process.env.RN_COMPANY_DOCUMENT,address:process.env.RN_COMPANY_ADDRESS});
-    const buffer=await contractPdf(draft);
-    response.set({'Content-Type':'application/pdf','Content-Disposition':`attachment; filename="RN-Contrato-${draft.number}-r${draft.revision}.pdf"`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}).send(buffer);
+  @Get(":id/contract/pdf")
+  @RequirePermissions("quotations:write")
+  async contractPdf(@Param("id") id: string, @Res() response: Response) {
+    const draft = await this.quotes.contract(uuid(id));
+    const buffer = await contractPdf(draft);
+    response
+      .set({
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `attachment; filename="RN-Contrato-${draft.number}-r${draft.revision}.pdf"`,
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+      })
+      .send(buffer);
   }
   @Get(":id/revisions/:revision/pdf") async pdf(
     @Param("id") id: string,

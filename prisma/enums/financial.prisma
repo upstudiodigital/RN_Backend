@@ -2,6 +2,7 @@ enum FinancialRecordKind {
   contract
   procurement
   invoice
+  payable
 }
 enum FinancialRecordStatus {
   draft
@@ -10,6 +11,9 @@ enum FinancialRecordStatus {
   review
   approved
   signed
+  pending
+  paid
+  scheduled
   canceled
 }
 enum FinancialAttachmentKind {
