@@ -48,7 +48,7 @@ export function orderInput(value: unknown) {
     openedDate: new Date(opened + "T00:00:00Z"),
     dueDate: due ? new Date(due + "T00:00:00Z") : null,
     notes: text(input.notes, 5000, "as observações"),
-    originId: uuid(input.originId),
+    originId: input.originId ? uuid(input.originId) : null,
     assigneeIds,
   };
 }

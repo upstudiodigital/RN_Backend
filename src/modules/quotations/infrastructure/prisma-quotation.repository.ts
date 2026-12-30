@@ -46,12 +46,12 @@ export class PrismaQuotationRepository implements QuotationRepository {
     };
     const [rows, total] = await db.$transaction([
       db.commercialItem.findMany({
-        where,
+        where: { ...where, archivedAt: null },
         orderBy: [{ name: "asc" }, { id: "asc" }],
         take: 20,
         skip: (page - 1) * 20,
       }),
-      db.commercialItem.count({ where }),
+      db.commercialItem.count({ where: { ...where, archivedAt: null } }),
     ]);
     return { items: rows.map(catalogItem), total };
   }

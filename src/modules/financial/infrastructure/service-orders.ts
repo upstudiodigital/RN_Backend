@@ -78,7 +78,7 @@ export class ServiceOrders {
     const db = this.prisma.getClient();
     const [origins, people] = await db.$transaction([
       db.financialRecord.findMany({
-        where: { kind: { in: [...ownerKinds] }, status: { not: "canceled" } },
+        where: { kind: { in: [...ownerKinds] }, archivedAt: null, status: { not: "canceled" } },
         select: origin,
         orderBy: { title: "asc" },
       }),
@@ -108,7 +108,7 @@ export class ServiceOrders {
           : null;
         if (id && !current) throw missing();
         if (current && current.version !== version) throw stale();
-        if (current?.originId !== input.originId) {
+        if (input.originId && current?.originId !== input.originId) {
           const [owner] = await db.$queryRaw<
             { kind: string; status: string }[]
           >`

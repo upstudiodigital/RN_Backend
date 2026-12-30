@@ -25,7 +25,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
   constructor(@Inject(PrismaService) private prisma: PrismaService) {}
   async list(page: number, search: string, category: string) {
     const db = this.prisma.getClient();
-    const where: Prisma.InventoryAssetWhereInput = {
+    const where: Prisma.InventoryAssetWhereInput = { archivedAt: null,
       ...(category === "equipment"
         ? { kind: "equipment" }
         : category === "fleet"
@@ -95,7 +95,7 @@ export class PrismaInventoryRepository implements InventoryRepository {
           }
         }
         const changed = await db.inventoryAsset.updateMany({
-          where: { id, version },
+          where: { id, version, archivedAt: null },
           data: { ...input, version: { increment: 1 } },
         });
         if (!changed.count)

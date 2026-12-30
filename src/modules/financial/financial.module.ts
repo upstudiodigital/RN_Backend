@@ -1,3 +1,5 @@
+import { CatalogArchiveController } from './presentation/catalog-archive.controller';
+import { FinancialRecordActionsController } from './presentation/financial-record-actions.controller';
 import { SalesReceiptsController } from "./presentation/sales-receipts.controller";
 import { ReportsController } from "./presentation/reports.controller";
 import { Reports } from "./infrastructure/reports";
@@ -23,7 +25,7 @@ import { PrismaFinancialRepository } from "./infrastructure/prisma-financial.rep
 import { FinancialController } from "./presentation/financial.controller";
 @Module({
   imports: [DatabaseModule, QuotationsModule],
-  controllers: [
+  controllers: [CatalogArchiveController, FinancialRecordActionsController,
     SalesReceiptsController,
     FinancialController,
     FinancialResourcesController,

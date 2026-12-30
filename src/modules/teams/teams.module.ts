@@ -1,3 +1,4 @@
+import { CloudinaryDocuments } from "../../shared/infrastructure/cloudinary-documents";
 import {
   BadRequestException,
   Body,
@@ -26,13 +27,14 @@ import {
 const person = { id: true, name: true } as const;
 const eligible = {
   employee: true,
+  deletedAt: null,
   active: true,
   operationalAvailable: true,
 } as const;
 
 @Injectable()
 class Teams {
-  constructor(@Inject(PrismaService) private readonly prisma: PrismaService) {}
+  constructor(@Inject(PrismaService) private readonly prisma: PrismaService, @Inject(CloudinaryDocuments) private readonly cloud: CloudinaryDocuments) {}
 
   async directory() {
     const db = this.prisma.getClient();
@@ -64,7 +66,7 @@ class Teams {
         orderBy: { name: "asc" },
       }),
       db.user.findMany({
-        where: { employee: true },
+        where: { employee: true, deletedAt: null },
         select: {
           ...person,
           active: true,
@@ -73,6 +75,7 @@ class Teams {
           operationalAvailable: true,
           operationalReason: true,
           photoId: true,
+          photoUrl: true,
         },
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
@@ -85,6 +88,7 @@ class Teams {
       people: people.map(({ photoId, ...person }) => ({
         ...person,
         hasPhoto: photoId !== null,
+        photoUrl: this.cloud.deliveryUrl(person.photoUrl),
       })),
     };
   }
@@ -207,7 +211,7 @@ class AssignmentOptionsController {
 
 @Module({
   imports: [DatabaseModule],
-  providers: [Teams],
+  providers: [Teams, CloudinaryDocuments],
   controllers: [TeamsController, AssignmentOptionsController],
 })
 export class TeamsModule {}

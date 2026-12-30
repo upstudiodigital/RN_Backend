@@ -69,7 +69,7 @@ export class AccountPhotoController {
     const db = this.prisma.getClient();
     let createdPublicId: string | undefined;
     try {
-      await db.$transaction(
+      const photoUrl = await db.$transaction(
         async (tx) => {
           await tx.$queryRaw`SELECT id FROM users WHERE id = ${id}::uuid FOR UPDATE`;
           const account = await tx.user.findUnique({
@@ -99,10 +99,11 @@ export class AccountPhotoController {
               action: "identity.user.photo.updated",
             },
           });
+          return this.cloud.deliveryUrl(remote.cloudUrl);
         },
         { timeout: 40_000 },
       );
-      return { hasPhoto: true };
+      return { hasPhoto: true, photoUrl };
     } catch (error) {
       if (createdPublicId) {
         try {

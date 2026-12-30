@@ -78,7 +78,7 @@ export class FinancialResources {
     await this.prisma.getClient().$transaction(async (db) => {
       // Serialize resource changes across contracts and procurements, and against team membership edits.
       await db.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`;
-      const record = await db.financialRecord.findUnique({ where: { id } });
+      const record = await db.financialRecord.findUnique({ where: { id, archivedAt: null } });
       if (!record || !supported.includes(record.kind))
         throw new NotFoundException("Contrato ou licitação não encontrado.");
       if (record.version !== input.version)
@@ -96,7 +96,7 @@ export class FinancialResources {
           where: {
             id: input.teamId,
             active: true,
-            members: { some: { user: { employee: true, active: true } } },
+            members: { some: { user: { employee: true, active: true, operationalAvailable: true } } },
           },
           select: { id: true },
         });

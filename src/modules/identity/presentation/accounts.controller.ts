@@ -1,3 +1,5 @@
+import { CloudinaryDocuments } from "../../../shared/infrastructure/cloudinary-documents";
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   Body,
@@ -80,7 +82,12 @@ function withUserType<T extends { employee?: boolean; photoId?: unknown }>(
 export class AccountsController {
   constructor(
     @Inject(ManageAccounts) private readonly accounts: ManageAccounts,
+    @Inject(CloudinaryDocuments) private readonly cloud: CloudinaryDocuments,
   ) {}
+
+  private present<T extends { employee?: boolean; photoId?: unknown; photoUrl?: string | null }>(account: T) {
+    return { ...withUserType(account), photoUrl: this.cloud.deliveryUrl(account.photoUrl) };
+  }
 
   @Get()
   async list(@Query() query: Record<string, unknown>) {
@@ -110,7 +117,7 @@ export class AccountsController {
         : { active: query.active === "true" }),
       ...(query.role === undefined ? {} : { role: role(query.role) }),
     });
-    return { ...result, items: result.items.map(withUserType) };
+    return { ...result, items: result.items.map(account => this.present(account)) };
   }
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -118,6 +125,8 @@ export class AccountsController {
     const input = objectBody(body, [
       "name",
       "nickname",
+      "phone",
+      "phoneCountry",
       "jobTitle",
       "operationalAvailable",
       "operationalReason",
@@ -128,19 +137,20 @@ export class AccountsController {
       "userType",
     ]);
     const selectedRole = role(input.role);
-    return withUserType(
+    return this.present(
       await this.accounts.create(
         request.identity!.user.id,
         {
           name: text(input.name, 160),
           nickname: optionalText(input.nickname, 60),
+          ...accountPhone(input),
           jobTitle: optionalText(input.jobTitle, 120),
           ...availability(input),
-          email: email(input.email),
+          email: selectedRole === "EMPLOYEE" && !input.email ? null : email(input.email),
           role: selectedRole,
           employee: employeeFlag(input.userType, input.employee),
         },
-        password(input.password),
+        selectedRole === "EMPLOYEE" && !input.password ? randomUUID() : password(input.password),
       ),
     );
   }
@@ -154,6 +164,8 @@ export class AccountsController {
     const input = objectBody(body, [
       "name",
       "nickname",
+      "phone",
+      "phoneCountry",
       "jobTitle",
       "operationalAvailable",
       "operationalReason",
@@ -167,13 +179,14 @@ export class AccountsController {
     if (typeof input.active !== "boolean")
       throw new BadRequestException("Status inválido");
     const selectedRole = role(input.role);
-    return withUserType(
+    return this.present(
       await this.accounts.update(request.identity!.user.id, uuid(id), {
         name: text(input.name, 160),
         nickname: optionalText(input.nickname, 60),
+          ...accountPhone(input),
         jobTitle: optionalText(input.jobTitle, 120),
         ...availability(input),
-        email: email(input.email),
+        email: selectedRole === "EMPLOYEE" && !input.email ? null : email(input.email),
         role: selectedRole,
         active: input.active,
         employee: employeeFlag(input.userType, input.employee),
@@ -233,4 +246,15 @@ export class AuditController {
       ...(query.action === undefined ? {} : { action: query.action as string }),
     });
   }
+}
+
+function accountPhone(input: Record<string, unknown>) {
+  if (input.phone === undefined && input.phoneCountry === undefined) return {};
+  const phoneCountry = input.phoneCountry ?? '55';
+  if (typeof phoneCountry !== 'string' || !/^[1-9][0-9]{0,2}$/.test(phoneCountry))
+    throw new BadRequestException('DDI inválido');
+  const phone = optionalText(input.phone, 30)?.replace(/[\s()+.-]/g, '') || null;
+  if (phone && (!/^[0-9]{6,14}$/.test(phone) || phone.length + phoneCountry.length > 15))
+    throw new BadRequestException('Telefone inválido. Informe o número com DDD.');
+  return { phone, phoneCountry };
 }

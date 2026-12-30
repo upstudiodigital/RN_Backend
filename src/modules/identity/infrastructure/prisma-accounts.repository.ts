@@ -16,10 +16,13 @@ const selectAccount = {
   id: true,
   name: true,
   nickname: true,
+  phone: true,
+  phoneCountry: true,
   jobTitle: true,
   operationalAvailable: true,
   operationalReason: true,
   photoId: true,
+  photoUrl: true,
   email: true,
   role: true,
   employee: true,
@@ -60,6 +63,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
   ) {}
   async list(query: AccountSearch) {
     const where: Prisma.UserWhereInput = {
+      deletedAt: null,
       ...(query.search
         ? {
             OR: [
@@ -115,7 +119,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
         await lock(db);
         await manager(db, actorId);
         const current = await db.user.findUnique({ where: { id: targetId } });
-        if (!current) throw new AccountError("NOT_FOUND");
+        if (!current || current.deletedAt) throw new AccountError("NOT_FOUND");
         if (current.version !== input.version) throw new AccountError("STALE");
         assertAccessChange(
           actorId,
@@ -127,6 +131,8 @@ export class PrismaAccountsRepository implements AccountsRepository {
           [
             "name",
             "nickname",
+            "phone",
+            "phoneCountry",
             "jobTitle",
             "operationalAvailable",
             "operationalReason",
@@ -149,6 +155,8 @@ export class PrismaAccountsRepository implements AccountsRepository {
           data: {
             name: input.name,
             nickname: input.nickname,
+            phone: input.phone,
+            phoneCountry: input.phoneCountry,
             jobTitle: input.jobTitle,
             operationalAvailable: input.operationalAvailable,
             operationalReason: input.operationalReason,
@@ -188,7 +196,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
         await manager(db, actorId);
         await db.$queryRaw`SELECT id FROM users WHERE id = ${targetId}::uuid FOR UPDATE`;
         const account = await db.user.findUnique({ where: { id: targetId } });
-        if (!account) throw new AccountError("NOT_FOUND");
+        if (!account || account.deletedAt) throw new AccountError("NOT_FOUND");
         if (account.version !== version) throw new AccountError("STALE");
         assertAccessChange(
           actorId,
@@ -204,6 +212,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
           where: { id: targetId },
           data: {
             active: false,
+            deletedAt: new Date(),
             version: { increment: 1 },
             photoId: null,
             photoUrl: null,
@@ -226,7 +235,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
           data: {
             userId: actorId,
             targetUserId: targetId,
-            action: "identity.user.inactivated",
+            action: "identity.user.removed",
           },
         });
       },
@@ -244,7 +253,7 @@ export class PrismaAccountsRepository implements AccountsRepository {
       await manager(db, actorId);
       if (actorId === targetId) throw new AccountError("SELF_ACCESS");
       const user = await db.user.findUnique({ where: { id: targetId } });
-      if (!user) throw new AccountError("NOT_FOUND");
+      if (!user || user.deletedAt) throw new AccountError("NOT_FOUND");
       if (user.version !== version) throw new AccountError("STALE");
       await db.user.update({
         where: { id: targetId },

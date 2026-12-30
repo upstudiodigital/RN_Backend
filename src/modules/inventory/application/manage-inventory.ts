@@ -19,6 +19,7 @@ export class ManageInventory {
     actor: { id: string; name: string },
   ) {
     const input = assetInput(body);
+    if (!id && !input.identifier) throw new InventoryError("INVALID", "Informe o código ou serial do item.");
     if (!id && input.kind === "equipment")
       throw new InventoryError(
         "INVALID",

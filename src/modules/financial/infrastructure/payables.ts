@@ -123,13 +123,13 @@ export class Payables {
           kind: "payable",
           version,
           archivedAt: null,
-          status: { not: "paid" },
+
         },
         data: { archivedAt: new Date(), version: { increment: 1 } },
       });
       if (!result.count)
         throw new ConflictException(
-          "Atualize a tela. Contas realizadas devem permanecer no histórico.",
+          "Registro alterado ou já excluído. Atualize a tela.",
         );
       await db.auditEvent.create({
         data: {

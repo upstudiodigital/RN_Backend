@@ -15,7 +15,7 @@ export class PrismaPartiesRepository implements PartiesRepository {
     const compact = query.search.toUpperCase().replace(/[.\-/\s]/g, '');
     const or: Prisma.PartyWhereInput[] = [{ name: { contains: query.search, mode: 'insensitive' } }, { tradeName: { contains: query.search, mode: 'insensitive' } }, { email: { contains: query.search, mode: 'insensitive' } }, { city: { contains: query.search, mode: 'insensitive' } }];
     if (compact && /^[A-Z0-9]+$/.test(compact)) or.push({ document: { contains: compact } });
-    const where: Prisma.PartyWhereInput = { ...(query.search ? { OR: or } : {}), ...(query.kind === 'customer' ? { customer: true } : query.kind === 'supplier' ? { supplier: true } : {}), ...(query.active === undefined ? {} : { active: query.active }) };
+    const where: Prisma.PartyWhereInput = { archivedAt: null, ...(query.search ? { OR: or } : {}), ...(query.kind === 'customer' ? { customer: true } : query.kind === 'supplier' ? { supplier: true } : {}), ...(query.active === undefined ? {} : { active: query.active }) };
     const db = this.prisma.getClient();
     const [items, total] = await db.$transaction([db.party.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (query.page - 1) * query.pageSize, take: query.pageSize }), db.party.count({ where })]);
     return { items, total };
@@ -35,7 +35,7 @@ export class PrismaPartiesRepository implements PartiesRepository {
       if (current.version !== version) throw new PartyError('STALE', 'Este cadastro mudou. Atualize a lista antes de salvar novamente.');
       const fields = PARTY_FIELDS.filter((field) => current[field] !== input[field]);
       if (!fields.length) return current;
-      const updated = await db.party.updateMany({ where: { id, version }, data: { ...input, version: { increment: 1 } } });
+      const updated = await db.party.updateMany({ where: { id, version, archivedAt: null }, data: { ...input, version: { increment: 1 } } });
       if (updated.count !== 1) throw new PartyError('STALE', 'Este cadastro mudou. Atualize a lista antes de salvar novamente.');
       await db.partyEvent.create({ data: { partyId: id, actorId: actor.id, actorName: actor.name, action: 'updated', version: version + 1, fields } });
       return db.party.findUniqueOrThrow({ where: { id } });

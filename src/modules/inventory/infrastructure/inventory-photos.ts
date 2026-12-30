@@ -30,6 +30,7 @@ export class InventoryPhotos {
     requestedSlots?: unknown,
   ) {
     const input = assetInput(body);
+    if (!id && !input.identifier) throw new BadRequestException("Informe o código ou serial do item.");
     const slots: unknown = requestedSlots ?? photos.map((_, slot) => slot);
     if (
       !Array.isArray(slots) ||
@@ -60,7 +61,7 @@ export class InventoryPhotos {
           let row;
           if (id) {
             const changed = await db.inventoryAsset.updateMany({
-              where: { id, version },
+              where: { id, version, archivedAt: null },
               data: { ...input, version: { increment: 1 } },
             });
             if (!changed.count)

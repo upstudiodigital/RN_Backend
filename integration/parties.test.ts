@@ -64,7 +64,13 @@ test('clientes/fornecedores em PostgreSQL: CRUD, duplicidade, histórico, versõ
     const historyResponse = await fetch(`${base}/parties/${party.id}/history`, { headers: finance }); assert.equal(historyResponse.status, 200);
     const history = await historyResponse.json() as { total: number; items: { fields: string[] }[] }; assert.equal(history.total, 3); assert.ok(history.items.some((event) => event.fields.includes('active')));
     const historyText = JSON.stringify(history); assert.equal(historyText.includes(document), false); assert.equal(historyText.includes(input.email), false);
-    assert.equal((await fetch(`${base}/parties/${party.id}`, { method: 'DELETE', headers: commercial })).status, 404);
+    const archived = await fetch(`${base}/parties/${party.id}`, {
+      method: 'DELETE', headers: commercial, body: JSON.stringify({ version: current.version + 1 }),
+    });
+    assert.equal(archived.status, 204);
+    assert.ok((await db.party.findUniqueOrThrow({ where: { id: party.id } })).archivedAt);
+    const hidden = await (await fetch(`${base}/parties?search=${run}`, { headers: finance })).json() as { total: number };
+    assert.equal(hidden.total, 0);
     assert.equal((await fetch(`${base}/parties?active=qualquer`, { headers: commercial })).status, 400);
     const withoutDocument = await fetch(`${base}/parties`, { method: 'POST', headers: commercial, body: JSON.stringify({ ...input, name: `Sem documento ${run}`, document: '' }) }); assert.equal(withoutDocument.status, 201);
     partyIds.push((await withoutDocument.json() as Party).id);

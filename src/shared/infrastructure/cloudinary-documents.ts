@@ -129,6 +129,30 @@ export class CloudinaryDocuments {
     };
   }
 
+  deliveryUrl(storedUrl?: string | null): string | null {
+    if (!storedUrl) return null;
+    const config = this.configuration();
+    if (!config) return null;
+    const prefix = `https://res.cloudinary.com/${config.cloud}/raw/authenticated/`;
+    if (!storedUrl.startsWith(prefix)) return null;
+    const path = storedUrl.slice(prefix.length);
+    if (!path || path.includes('?') || path.includes('#')) return null;
+    // Cloudinary already signs secure_url for authenticated raw uploads.
+    if (/^s--[A-Za-z0-9_-]+--\//.test(path)) return storedUrl;
+    const publicId = decodeURIComponent(path).replace(/^v[0-9]+\//, '');
+    const parameters = {
+      public_id: publicId,
+      format: publicId.split('.').at(-1) ?? '',
+      type: 'authenticated',
+      attachment: 'false',
+      expires_at: String(Math.floor(Date.now() / 1000) + 3600),
+      timestamp: String(Math.floor(Date.now() / 1000)),
+    };
+    const message = Object.entries(parameters).sort(([left], [right]) => left.localeCompare(right)).map(([key, value]) => `${key}=${value}`).join('&');
+    const signature = createHash('sha256').update(message + config.secret).digest('hex');
+    return `https://api.cloudinary.com/v1_1/${config.cloud}/raw/download?${new URLSearchParams({ ...parameters, signature, api_key: config.key })}`;
+  }
+
   async download(id: string, size?: number) {
     const response = await this.request("asset/download", { asset_id: id });
     const reader = response.body?.getReader();

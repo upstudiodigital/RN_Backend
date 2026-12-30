@@ -1,12 +1,15 @@
 import type { Role } from "./permissions";
 export interface Account {
+  photoUrl?: string | null;
   id: string;
   name: string;
   nickname?: string | null;
+  phone?: string | null;
+  phoneCountry?: string;
   jobTitle?: string | null;
   operationalAvailable?: boolean;
   operationalReason?: string | null;
-  email: string;
+  email: string | null;
   role: Role;
   employee?: boolean;
   active: boolean;
@@ -17,10 +20,12 @@ export interface Account {
 export interface AccountInput {
   name: string;
   nickname?: string | null;
+  phone?: string | null;
+  phoneCountry?: string;
   jobTitle?: string | null;
   operationalAvailable?: boolean;
   operationalReason?: string | null;
-  email: string;
+  email: string | null;
   role: Role;
   employee?: boolean;
 }

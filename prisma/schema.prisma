@@ -70,9 +70,12 @@ enum ActivityStatus {
 // Identidade e gestão de contas da Sprint 1.
 model User {
   id           String   @id @default(uuid()) @db.Uuid
-  email        String   @unique @db.VarChar(254)
+  email        String?  @unique @db.VarChar(254)
   name         String   @db.VarChar(160)
   nickname     String?  @db.VarChar(60)
+  phone String? @db.VarChar(15)
+  phoneCountry String @default("55") @db.VarChar(3)
+  deletedAt DateTime? @db.Timestamptz(3)
   jobTitle     String?  @db.VarChar(120)
   operationalAvailable Boolean @default(true)
   operationalReason String? @db.VarChar(200)
@@ -130,6 +133,7 @@ model AuditEvent {
 
 
 model Party {
+  archivedAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid()) @db.Uuid
   name String @db.VarChar(160)
   tradeName String? @db.VarChar(160)
@@ -255,6 +259,7 @@ enum QuoteStatus {
 }
 
 model CommercialItem {
+  archivedAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid()) @db.Uuid
   name String @db.VarChar(160)
   kind String @db.VarChar(10)
@@ -375,6 +380,7 @@ model PasswordRecovery {
 }
 
 model InventoryAsset {
+  archivedAt DateTime? @db.Timestamptz(3)
   id String @id @default(uuid()) @db.Uuid
   name String
   identifier String?
@@ -493,8 +499,8 @@ model ServiceOrder {
   openedDate DateTime @db.Date
   dueDate DateTime? @db.Date
   notes String
-  originId String @db.Uuid
-  origin FinancialRecord @relation(fields: [originId], references: [id], onDelete: Restrict)
+  originId String? @db.Uuid
+  origin FinancialRecord? @relation(fields: [originId], references: [id], onDelete: Restrict)
   assignees ServiceOrderAssignee[]
   attachments FinancialAttachment[]
   version Int @default(0)
