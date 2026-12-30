@@ -1,0 +1,3 @@
+ALTER TABLE teams ADD COLUMN "deletedAt" TIMESTAMPTZ(3);
+ALTER TABLE service_orders ADD COLUMN "teamId" UUID REFERENCES teams(id) ON DELETE SET NULL, ADD COLUMN progress INTEGER NOT NULL DEFAULT 0, ADD COLUMN location TEXT NOT NULL DEFAULT '';
+CREATE TABLE service_order_equipment ("orderId" UUID NOT NULL REFERENCES service_orders(id) ON DELETE CASCADE, "assetId" UUID NOT NULL REFERENCES inventory_assets(id) ON DELETE RESTRICT, "startDate" DATE NOT NULL, "endDate" DATE NOT NULL, PRIMARY KEY ("orderId", "assetId"));

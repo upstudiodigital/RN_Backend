@@ -33,6 +33,8 @@ const base = {
   primary: "#a92339",
   secondary: "#1d3843",
   wallpaper: "default",
+  panel: "#1d3843",
+  card: "#1a4051",
 };
 
 function option<T extends string>(
@@ -117,7 +119,7 @@ export class UserPreferencesController {
               wallpaperUrl: remote.cloudUrl,
             },
           });
-          return { hasWallpaper: true };
+          return { hasWallpaper: true, wallpaperUrl: this.cloud.deliveryUrl(remote.cloudUrl) };
         },
         { timeout: 40_000 },
       );
@@ -144,12 +146,13 @@ export class UserPreferencesController {
   async read(@Req() request: SessionRequest) {
     const row = await this.prisma.getClient().user.findUniqueOrThrow({
       where: { id: request.identity!.user.id },
-      select: { preferences: true, wallpaperId: true },
+      select: { preferences: true, wallpaperId: true, wallpaperUrl: true },
     });
     return {
       ...base,
       ...(row.preferences as Partial<typeof base> | null),
       hasWallpaper: row.wallpaperId !== null,
+      wallpaperUrl: this.cloud.deliveryUrl(row.wallpaperUrl),
     };
   }
 
@@ -161,10 +164,14 @@ export class UserPreferencesController {
       "primary",
       "secondary",
       "wallpaper",
+      "panel",
+      "card",
     ]);
     const changes = {
       locale: option(input.locale, locales),
       theme: option(input.theme, themes),
+      panel: color(input.panel),
+      card: color(input.card),
       primary: color(input.primary),
       secondary: color(input.secondary),
       wallpaper: option(input.wallpaper, wallpapers),
@@ -172,9 +179,9 @@ export class UserPreferencesController {
     const id = request.identity!.user.id;
     return this.prisma.getClient().$transaction(async (db) => {
       const [current] = await db.$queryRaw<
-        { preferences: Partial<typeof base> | null; hasWallpaper: boolean }[]
+        { preferences: Partial<typeof base> | null; hasWallpaper: boolean; wallpaperUrl: string | null }[]
       >`
-        SELECT preferences, ("wallpaperId" IS NOT NULL) AS "hasWallpaper" FROM users WHERE id = ${id}::uuid FOR UPDATE`;
+        SELECT preferences, "wallpaperUrl", ("wallpaperId" IS NOT NULL) AS "hasWallpaper" FROM users WHERE id = ${id}::uuid FOR UPDATE`;
       const preferences = {
         ...base,
         ...current.preferences,
@@ -187,7 +194,7 @@ export class UserPreferencesController {
           "Envie uma imagem para o papel de parede.",
         );
       await db.user.update({ where: { id }, data: { preferences } });
-      return { ...preferences, hasWallpaper: current.hasWallpaper };
+      return { ...preferences, hasWallpaper: current.hasWallpaper, wallpaperUrl: this.cloud.deliveryUrl(current.wallpaperUrl) };
     });
   }
 }

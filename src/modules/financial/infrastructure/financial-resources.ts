@@ -21,6 +21,7 @@ export class FinancialResources {
           where: { id },
           select: {
             kind: true,
+            serviceOrders: { where: { archivedAt: null }, take: 1, select: { id: true } },
             status: true,
             version: true,
             teamId: true,
@@ -31,6 +32,7 @@ export class FinancialResources {
           },
         }),
         db.team.findMany({
+          where: { deletedAt: null },
           select: { id: true, code: true, name: true, active: true },
           orderBy: { name: "asc" },
         }),
@@ -53,6 +55,7 @@ export class FinancialResources {
       throw new NotFoundException("Contrato ou licitação não encontrado.");
     return {
       ...record,
+      serviceOrderId: record.serviceOrders[0]?.id ?? null,
       teams,
       assets: assets.map(({ _count, ...asset }) => ({
         ...asset,
@@ -96,6 +99,7 @@ export class FinancialResources {
           where: {
             id: input.teamId,
             active: true,
+            deletedAt: null,
             members: { some: { user: { employee: true, active: true, operationalAvailable: true } } },
           },
           select: { id: true },
@@ -133,7 +137,8 @@ export class FinancialResources {
             },
             select: { assetId: true },
           });
-          if (conflict)
+          const orderConflict = await db.serviceOrderEquipment.findFirst({ where: { assetId: reservation.assetId, startDate: { lte: reservation.endDate }, endDate: { gte: reservation.startDate }, order: { originId: null, archivedAt: null, status: { not: 'canceled' } } } });
+          if (conflict || orderConflict)
             throw new ConflictException(
               `${asset.name} já está reservado em parte desse período.`,
             );
@@ -160,4 +165,40 @@ export class FinancialResources {
       });
     });
   }
+  async getOrder(id: string) {
+    const db = this.prisma.getClient();
+    const order = await db.serviceOrder.findFirst({ where: { id, archivedAt: null }, include: { equipment: true } });
+    if (!order) throw new NotFoundException('Ordem não encontrada.');
+    if (order.originId) return this.get(order.originId);
+    const [teams, assets] = await Promise.all([
+      db.team.findMany({ where: { deletedAt: null }, select: { id: true, code: true, name: true, active: true } }),
+      db.inventoryAsset.findMany({ select: { id: true, name: true, identifier: true, available: true, unavailableReason: true, notes: true, _count: { select: { photos: true } } } }),
+    ]);
+    return { version: order.version, status: order.status, teamId: order.teamId, serviceOrderId: order.id, teams, assets: assets.map(({ _count, ...asset }) => ({ ...asset, photoCount: _count.photos })), reservations: order.equipment.map(row => ({ assetId: row.assetId, startDate: row.startDate.toISOString().slice(0, 10), endDate: row.endDate.toISOString().slice(0, 10) })) };
+  }
+  async saveOrder(id: string, actorId: string, input: { version: number; teamId?: string | null; reservations?: { assetId: string; startDate: Date; endDate: Date }[] }) {
+    const db = this.prisma.getClient();
+    const order = await db.serviceOrder.findFirst({ where: { id, archivedAt: null } });
+    if (!order) throw new NotFoundException('Ordem não encontrada.');
+    if (order.originId) return this.save(order.originId, actorId, input);
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`;
+      const current = await tx.serviceOrder.findFirst({ where: { id, archivedAt: null } });
+      if (!current || current.originId || current.version !== input.version) throw new ConflictException('Ordem alterada. Reabra o formulário.');
+      if (current.status === 'canceled' && (input.teamId || input.reservations?.length)) throw new BadRequestException('Ordem cancelada. Remova os vínculos.');
+      if (input.teamId && !await tx.team.count({ where: { id: input.teamId, active: true, deletedAt: null } })) throw new BadRequestException('Selecione uma equipe ativa.');
+      for (const row of input.reservations ?? []) {
+        if (!await tx.inventoryAsset.count({ where: { id: row.assetId, available: true } })) throw new BadRequestException('Equipamento indisponível.');
+        const range = { assetId: row.assetId, startDate: { lte: row.endDate }, endDate: { gte: row.startDate } };
+        if (await tx.equipmentReservation.count({ where: range }) || await tx.serviceOrderEquipment.count({ where: { ...range, orderId: { not: id }, order: { originId: null, archivedAt: null, status: { not: 'canceled' } } } })) throw new ConflictException('Equipamento reservado nesse período.');
+      }
+      await tx.serviceOrder.update({ where: { id }, data: { teamId: input.teamId, version: { increment: 1 } } });
+      if (input.reservations) {
+        await tx.serviceOrderEquipment.deleteMany({ where: { orderId: id } });
+        if (input.reservations.length) await tx.serviceOrderEquipment.createMany({ data: input.reservations.map(row => ({ ...row, orderId: id })) });
+      }
+      await tx.auditEvent.create({ data: { userId: actorId, action: 'service_order.resources.updated', details: { serviceOrderId: id } } });
+    });
+  }
+
 }

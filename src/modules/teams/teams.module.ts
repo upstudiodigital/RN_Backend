@@ -2,6 +2,7 @@ import { CloudinaryDocuments } from "../../shared/infrastructure/cloudinary-docu
 import {
   BadRequestException,
   Body,
+  Req,
   ConflictException,
   Controller,
   Delete,
@@ -17,7 +18,7 @@ import {
 } from "@nestjs/common";
 import { PrismaService } from "../../shared/infrastructure/prisma.service";
 import { DatabaseModule } from "../../shared/infrastructure/database.module";
-import { RequirePermissions } from "../identity/identity.contract";
+import { RequirePermissions, type SessionRequest } from "../identity/identity.contract";
 import {
   objectBody,
   text,
@@ -45,7 +46,7 @@ class Teams {
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
       db.team.findMany({
-        where: { active: true, members: { some: { user: eligible } } },
+        where: { deletedAt: null, active: true, members: { some: { user: eligible } } },
         select: person,
         orderBy: [{ name: "asc" }, { id: "asc" }],
       }),
@@ -57,6 +58,7 @@ class Teams {
     const db = this.prisma.getClient();
     const [teams, people] = await db.$transaction([
       db.team.findMany({
+        where: { deletedAt: null },
         include: {
           members: {
             orderBy: [{ position: "asc" }, { userId: "asc" }],
@@ -93,11 +95,23 @@ class Teams {
     };
   }
 
-  async archive(id: string) {
-    const result = await this.prisma
-      .getClient()
-      .team.updateMany({ where: { id }, data: { active: false } });
-    if (!result.count) throw new NotFoundException("Equipe não encontrada.");
+  async links(id: string) {
+    return this.prisma.getClient().financialRecord.findMany({ where: { teamId: id, archivedAt: null }, select: { id: true, title: true, reference: true, kind: true, dueDate: true }, orderBy: { id: 'asc' } });
+  }
+  async archive(id: string, body: unknown, actorId: string) {
+    const input = objectBody(body ?? {}, ['linkedIds']);
+    const acknowledged = Array.isArray(input.linkedIds) ? input.linkedIds.map(value => uuid(text(value, 36))).sort() : [];
+    await this.prisma.getClient().$transaction(async db => {
+      await db.$queryRaw`SELECT pg_advisory_xact_lock(726001)::text`;
+      const team = await db.team.findFirst({ where: { id, deletedAt: null } });
+      if (!team) throw new NotFoundException('Equipe não encontrada.');
+      const records = await db.financialRecord.findMany({ where: { teamId: id, archivedAt: null }, select: { id: true } });
+      if (JSON.stringify(records.map(row => row.id).sort()) !== JSON.stringify(acknowledged)) throw new ConflictException('Os vínculos da equipe mudaram. Reabra a confirmação de exclusão.');
+      await db.financialRecord.updateMany({ where: { teamId: id }, data: { teamId: null, version: { increment: 1 } } });
+      await db.serviceOrder.updateMany({ where: { teamId: id }, data: { teamId: null, version: { increment: 1 } } });
+      await db.team.update({ where: { id }, data: { active: false, deletedAt: new Date() } });
+      await db.auditEvent.create({ data: { userId: actorId, action: 'team.removed', details: { teamId: id, detachedRecords: records.map(row => row.id) } } });
+    });
   }
 
   async save(id: string | null, body: unknown) {
@@ -123,8 +137,8 @@ class Teams {
       ...new Set(input.memberIds.map((member) => uuid(text(member, 36)))),
     ];
     const leaderIds = input.leaderIds ?? [];
-    if (!Array.isArray(leaderIds) || leaderIds.length > 100)
-      throw new BadRequestException("Informe líderes válidos.");
+    if (!Array.isArray(leaderIds) || leaderIds.length > 1)
+      throw new BadRequestException("Selecione no máximo um líder por equipe.");
     const leaders = new Set(leaderIds.map((leader) => uuid(text(leader, 36))));
     if ([...leaders].some((leader) => !ids.includes(leader)))
       throw new BadRequestException("Os líderes devem integrar a equipe.");
@@ -139,6 +153,7 @@ class Teams {
             "Selecione apenas funcionários ativos.",
           );
         }
+        if (id && !await db.team.count({ where: { id, deletedAt: null } })) throw new NotFoundException('Equipe não encontrada.');
         const members = {
           createMany: {
             data: ids.map((userId, position) => ({
@@ -189,10 +204,11 @@ class TeamsController {
   @Post() create(@Body() body: unknown) {
     return this.teams.save(null, body);
   }
+  @Get(':id/links') links(@Param('id') id: string) { return this.teams.links(uuid(id)); }
   @Delete(":id")
   @HttpCode(204)
-  archive(@Param("id") id: string) {
-    return this.teams.archive(uuid(id));
+  archive(@Param("id") id: string, @Body() body: unknown, @Req() request: SessionRequest) {
+    return this.teams.archive(uuid(id), body, request.identity!.user.id);
   }
 
   @Put(":id") update(@Param("id") id: string, @Body() body: unknown) {

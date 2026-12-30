@@ -33,6 +33,7 @@ export class ServiceOrdersController {
     return this.orders.list(
       pagination(query).page,
       text(query.search, 160, "a busca"),
+      ["open", "in_progress", "completed", "canceled"].includes(String(query.status)) ? String(query.status) : "",
     );
   }
 
@@ -45,6 +46,10 @@ export class ServiceOrdersController {
   history(@Param("id") id: string) {
     return this.orders.history(uuid(id));
   }
+
+  @Post('from-origin/:id')
+  @RequirePermissions('financial:write')
+  fromOrigin(@Param('id') id: string, @Req() request: SessionRequest) { return this.orders.ensureForOrigin(uuid(id), request.identity!.user.id); }
 
   @Post()
   @RequirePermissions("financial:write")

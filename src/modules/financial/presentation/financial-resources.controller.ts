@@ -39,7 +39,7 @@ function calendarDate(input: unknown) {
   return date;
 }
 
-@Controller("financial/records/:id/resources")
+@Controller(["financial/records/:id/resources", "service-orders/:id/resources"])
 @RequirePermissions("financial:read")
 export class FinancialResourcesController {
   constructor(
@@ -47,8 +47,8 @@ export class FinancialResourcesController {
   ) {}
 
   @Get()
-  get(@Param("id") id: string) {
-    return this.resources.get(uuid(id));
+  get(@Param("id") id: string, @Req() request: SessionRequest) {
+    return request.originalUrl.includes("/service-orders/") ? this.resources.getOrder(uuid(id)) : this.resources.get(uuid(id));
   }
 
   @Put()
@@ -90,7 +90,7 @@ export class FinancialResourcesController {
         );
       }
     }
-    await this.resources.save(uuid(id), request.identity!.user.id, {
+    await (request.originalUrl.includes("/service-orders/") ? this.resources.saveOrder.bind(this.resources) : this.resources.save.bind(this.resources))(uuid(id), request.identity!.user.id, {
       version: version(input.version),
       teamId,
       reservations,

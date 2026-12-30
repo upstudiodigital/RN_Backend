@@ -361,11 +361,6 @@ export class PrismaFinancialRepository implements FinancialRepository {
           where: { ...owner, id, removedAt: null },
         });
         if (!file) throw new QuoteError("NOT_FOUND", "Anexo não encontrado.");
-        if (file.signed)
-          throw new QuoteError(
-            "INVALID",
-            "Documentos assinados são preservados no histórico.",
-          );
         if (file.cloudPublicId)
           await this.cloud.removeUnlinked(file.cloudPublicId);
         await db.financialAttachment.delete({ where: { id } });

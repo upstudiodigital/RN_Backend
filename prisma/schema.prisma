@@ -350,6 +350,8 @@ model Team {
   createdAt DateTime? @default(now()) @db.Timestamptz(3)
   members TeamMember[]
   financialRecords FinancialRecord[]
+  deletedAt DateTime? @db.Timestamptz(3)
+  serviceOrders ServiceOrder[]
 
   @@map("teams")
 }
@@ -400,6 +402,7 @@ model InventoryAsset {
   reservations EquipmentReservation[]
   @@index([kind, available, name])
   @@map("inventory_assets")
+  orderEquipment ServiceOrderEquipment[]
 }
 
 model InventoryAssetEvent {
@@ -499,6 +502,11 @@ model ServiceOrder {
   openedDate DateTime @db.Date
   dueDate DateTime? @db.Date
   notes String
+  progress Int @default(0)
+  location String @default("")
+  teamId String? @db.Uuid
+  team Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  equipment ServiceOrderEquipment[]
   originId String? @db.Uuid
   origin FinancialRecord? @relation(fields: [originId], references: [id], onDelete: Restrict)
   assignees ServiceOrderAssignee[]
@@ -543,4 +551,15 @@ model SalesReceipt {
   @@index([paidOn])
   @@index([recordId])
   @@map("sales_receipts")
+}
+
+model ServiceOrderEquipment {
+  orderId String @db.Uuid
+  assetId String @db.Uuid
+  startDate DateTime @db.Date
+  endDate DateTime @db.Date
+  order ServiceOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  asset InventoryAsset @relation(fields: [assetId], references: [id], onDelete: Restrict)
+  @@id([orderId, assetId])
+  @@map("service_order_equipment")
 }

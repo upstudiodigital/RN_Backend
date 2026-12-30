@@ -17,6 +17,8 @@ export const ORDER_STATUSES = [
 export function orderInput(value: unknown) {
   const input = object(value, [
     "number",
+    "progress",
+    "location",
     "title",
     "description",
     "status",
@@ -34,13 +36,17 @@ export function orderInput(value: unknown) {
       "INVALID",
       "O prazo deve ser igual ou posterior à abertura.",
     );
-  if (!Array.isArray(input.assigneeIds) || input.assigneeIds.length > 50) {
-    throw new QuoteError("INVALID", "Selecione até 50 responsáveis.");
+  if (!Array.isArray(input.assigneeIds) || input.assigneeIds.length > 100) {
+    throw new QuoteError("INVALID", "Selecione até 100 responsáveis.");
   }
   const assigneeIds = [
     ...new Set(input.assigneeIds.map((id) => uuid(id).toLowerCase())),
   ];
+  const progress = input.progress === undefined ? 0 : input.progress;
+  if (typeof progress !== 'number' || !Number.isInteger(progress) || progress < 0 || progress > 100) throw new QuoteError('INVALID', 'Informe o progresso de 0 a 100.');
   return {
+    progress,
+    location: text(input.location, 200, 'o local'),
     number: text(input.number, 80, "o número", true).toUpperCase(),
     title: text(input.title, 160, "o título", true),
     description: text(input.description, 6000, "a descrição", true),
